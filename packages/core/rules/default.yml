@@ -1,0 +1,12 @@
+rules:
+  - id: security-gate-hardcoded-password
+    languages: [javascript, typescript, python]
+    severity: ERROR
+    message: Do not commit hard-coded passwords. Use a secret manager or environment variable.
+    patterns:
+      - pattern-either:
+          - pattern: $PASSWORD = "..."
+          - pattern: $PASSWORD = '...'
+      - metavariable-regex:
+          metavariable: $PASSWORD
+          regex: (?i).*(password|passwd).* 

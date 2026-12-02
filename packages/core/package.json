@@ -1,0 +1,25 @@
+{
+  "name": "@security-gate/core",
+  "version": "0.4.0",
+  "private": true,
+  "type": "module",
+  "description": "Host-neutral, local Security Gate execution core.",
+  "engines": {
+    "node": ">=22 <25"
+  },
+  "exports": {
+    ".": "./src/index.mjs",
+    "./execution": "./src/execution.mjs",
+    "./paths": "./src/paths.mjs",
+    "./results": "./src/results.mjs",
+    "./scope": "./src/scope.mjs",
+    "./semgrep": "./src/semgrep.mjs",
+    "./workflow": "./src/workflow.mjs",
+    "./intelligence": "./src/intelligence.mjs",
+    "./dependency-audit": "./src/dependency-audit.mjs",
+    "./authorization": "./src/authorization.mjs",
+    "./toolchain": "./src/toolchain.mjs",
+    "./macos-approval": "./src/macos-approval.mjs",
+    "./vendor-contract": "./src/vendor-contract.mjs"
+  }
+}

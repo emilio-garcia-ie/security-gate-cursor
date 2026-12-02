@@ -1,0 +1,109 @@
+#!/usr/bin/env node
+import { checkWorkspace, recheckWorkspace, readRun } from "@security-gate/core/workflow";
+import { renderReport } from "@security-gate/core";
+import { issueAuthorizationReceipt } from "@security-gate/core/authorization";
+import { createInterface } from "node:readline/promises";
+import path from "node:path";
+import os from "node:os";
+import { fileURLToPath } from "node:url";
+import { probePackagedMcp } from "../src/doctor.mjs";
+import { readArtifact } from "../src/artifact.mjs";
+import { installCursor, upgradeCursor, repairCursor, uninstallCursor, recoverCursor } from "../src/lifecycle.mjs";
+
+function usage() {
+  return "Usage: security-gate <setup|upgrade|repair|uninstall|recover|doctor|check|recheck|report|authorize> [--json]\nSetup/upgrade/repair: --host cursor [--artifact PATH] [--install-root EXISTING_DIRECTORY] [--dry-run]\nUninstall: --host cursor [--install-root EXISTING_DIRECTORY] [--dry-run]\nRecover: --host cursor --transaction PATH [--install-root EXISTING_DIRECTORY] [--dry-run]\nDoctor: [--artifact PATH]. Check: [--scope changes|staged|workspace] [--workspace PATH]. Recheck/report: --run RUN_ID [--workspace PATH] [--format md|json|html].";
+}
+
+function options(argv) {
+  const parsed = {};
+  for (let index = 0; index < argv.length; index += 1) {
+    if (!argv[index].startsWith("--")) throw new Error("Unexpected positional argument.");
+    const key = argv[index].slice(2);
+    if (Object.hasOwn(parsed, key)) throw new Error(`Duplicate option --${key}.`);
+    if (["json", "dry-run"].includes(key)) { parsed[key] = true; continue; }
+    if (!["scope", "run", "format", "workspace", "kind", "operation", "target", "files", "provider", "network", "ttl", "disposable-target", "host", "artifact", "install-root", "transaction"].includes(key)) throw new Error(`Unknown option --${key}.`);
+    const value = argv[index + 1];
+    if (!value || value.startsWith("--")) throw new Error(`Missing value for --${key}.`);
+    parsed[key] = value;
+    index += 1;
+  }
+  return parsed;
+}
+
+function exitFor(result) {
+  if (result.state !== "completed") return 2;
+  return result.verdict === "findings" ? 1 : 0;
+}
+
+const [command, ...argv] = process.argv.slice(2);
+
+try {
+  const args = options(argv);
+  const commandOptions = {
+    doctor: ["json", "artifact"], setup: ["json", "artifact", "host", "install-root", "dry-run"],
+    upgrade: ["json", "artifact", "host", "install-root", "dry-run"], repair: ["json", "artifact", "host", "install-root", "dry-run"],
+    uninstall: ["json", "host", "install-root", "dry-run"], recover: ["json", "host", "install-root", "dry-run", "transaction"],
+    check: ["json", "workspace", "scope"], recheck: ["json", "workspace", "run"], report: ["json", "workspace", "run", "format"],
+    authorize: ["json", "workspace", "kind", "operation", "target", "files", "provider", "network", "ttl", "disposable-target"]
+  };
+  for (const key of Object.keys(args)) if (!commandOptions[command]?.includes(key)) throw new Error(`Option --${key} is not valid for ${command}.`);
+  const workspaceRoot = args.workspace ?? process.cwd();
+  const defaultArtifact = typeof SECURITY_GATE_BUNDLED !== "undefined" && SECURITY_GATE_BUNDLED
+    ? fileURLToPath(new URL("../../", import.meta.url)) : fileURLToPath(new URL("../../../dist/cursor/", import.meta.url));
+  const bundledExecutable = async () => {
+    if (!(typeof SECURITY_GATE_BUNDLED !== "undefined" && SECURITY_GATE_BUNDLED)) return undefined;
+    const artifact = await readArtifact(path.resolve(defaultArtifact), { installed: true });
+    return artifact.engine ? path.join(artifact.engine.root, artifact.engine.manifest.executable) : undefined;
+  };
+  if (command === "doctor") {
+    const artifact = await readArtifact(path.resolve(args.artifact ?? defaultArtifact), { installed: true });
+    const output = await probePackagedMcp({ entrypoint: path.join(artifact.root, "dist/mcp/index.mjs"), rulesetSha256: artifact.manifest.files["dist/rules/default.yml"].sha256 });
+    process.stdout.write(`${JSON.stringify(output, null, 2)}\n`);
+    process.exitCode = output.state === "ready" ? 0 : 2;
+  } else if (["setup", "upgrade", "repair", "uninstall", "recover"].includes(command)) {
+    if (args.host !== "cursor") throw new Error(`${command} requires --host cursor. Other hosts are not supported.`);
+    if (command === "recover" && !args.transaction) throw new Error("Recovery requires --transaction PATH from the interrupted operation's evidence.");
+    const perform = { setup: installCursor, upgrade: upgradeCursor, repair: repairCursor, uninstall: uninstallCursor, recover: recoverCursor }[command];
+    const output = await perform({ artifactRoot: path.resolve(args.artifact ?? defaultArtifact),
+      installRoot: path.resolve(args["install-root"] ?? path.join(os.homedir(), ".cursor/plugins/local")), dryRun: args["dry-run"] === true,
+      ...(args.transaction ? { transactionDir: path.resolve(args.transaction) } : {}) });
+    process.stdout.write(`${JSON.stringify(output, null, 2)}\n`);
+    process.exitCode = ["ready", "dry_run", "uninstalled", "recovered"].includes(output.state) ? 0 : 2;
+  } else if (command === "check") {
+    const scope = args.scope ?? "changes";
+    const result = await checkWorkspace({ workspaceRoot, scope, executable: await bundledExecutable() });
+    process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+    process.exitCode = exitFor(result);
+  } else if (command === "recheck") {
+    if (!args.run) throw new Error("recheck requires --run RUN_ID.");
+    const result = await recheckWorkspace({ workspaceRoot, runId: args.run, executable: await bundledExecutable() });
+    process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+    process.exitCode = exitFor(result);
+  } else if (command === "report") {
+    if (!args.run) throw new Error("report requires --run RUN_ID.");
+    const format = args.format ?? "md";
+    process.stdout.write(renderReport(await readRun(workspaceRoot, args.run), format));
+  } else if (command === "authorize") {
+    const operation = args.operation ?? ({ dynamic: "shannon_pentest", "external-ai": "deepsec_scan", lab: "lab_start" }[args.kind]);
+    if (!operation) throw new Error("authorize requires --operation or --kind dynamic|external-ai|lab.");
+    const split = (value) => value ? value.split(",").filter(Boolean) : [];
+    const { receipt, receiptPath } = await issueAuthorizationReceipt({
+      workspaceRoot, operation, target: args.target ?? null, fileManifest: split(args.files), provider: args.provider ?? null,
+      networkDestinations: split(args.network), ttlMs: args.ttl ? Number(args.ttl) * 1000 : undefined,
+      disposableTarget: args["disposable-target"] === "true",
+      confirm: async (disclosure) => {
+        process.stdout.write(JSON.stringify(disclosure, null, 2) + "\n");
+        const terminal = createInterface({ input: process.stdin, output: process.stdout });
+        try { return await terminal.question("Type AUTHORIZE to confirm this exact action: ") === "AUTHORIZE"; }
+        finally { terminal.close(); }
+      }
+    });
+    process.stdout.write(`${JSON.stringify({ receipt_id: receipt.receipt_id, operation: receipt.operation, expires_at: receipt.expires_at, receipt_path: receiptPath }, null, 2)}\n`);
+  } else {
+    throw new Error(usage());
+  }
+} catch (error) {
+  if (argv.includes("--json")) process.stdout.write(`${JSON.stringify({ state: "failed", verdict: "unknown", error: error.message, usage: usage() }, null, 2)}\n`);
+  else process.stderr.write(`Security Gate: ${error.message}\n${usage()}\n`);
+  process.exitCode = 2;
+}
