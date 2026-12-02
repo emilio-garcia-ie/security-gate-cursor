@@ -1,29 +1,38 @@
-# Security Gate — isolated scanner lab (Semgrep + Crucible CLI in Docker)
+# Security Gate — unsupported experimental scanner lab (Semgrep + Crucible CLI)
 #
-# The MCP tool `lab_bootstrap` sets LAB_WORKSPACE to an absolute bind-mount path.
+# v0.4 does not start this compose file. It remains an experimental reference
+# pending pinned-image provenance, an authorized managed-job adapter, and a
+# real container validation. It is deliberately behind a non-default profile.
 # Do not point LAB_WORKSPACE at production systems; use disposable workspaces only.
 #
 # macOS / Linux / Windows: LAB_WORKSPACE must be on a filesystem Docker is allowed to bind-mount
 # (on Windows, enable the drive in Docker Desktop → Settings → Resources → File sharing).
 #
-# Typical flow (after `lab_bootstrap` with action=start):
-#   docker compose -f docker-compose.lab.yml exec semgrep-lab semgrep --config auto /workspace
-#   docker compose -f docker-compose.lab.yml exec crucible-lab crucible --help
-#
-# Project name keeps stacks isolated from demo targets in docker-compose.yml.
+# An explicit `--profile unsupported-experimental` is required even for local
+# experiments. This does not authorize a dynamic or external-AI action.
 
 name: security-gate-lab
 
 services:
   semgrep-lab:
-    image: semgrep/semgrep:latest
+    image: semgrep/semgrep:1.176.1@sha256:35887b09ae583b36a052e2f2bb66ee17d9212151ca0945c1c9776f89df0e838f
+    platform: linux/arm64
+    profiles: ["unsupported-experimental"]
     init: true
     command: ["sleep", "infinity"]
     working_dir: /workspace
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 64
+    mem_limit: 512m
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=256m
     volumes:
       - type: bind
         source: ${LAB_WORKSPACE}
         target: /workspace
+        read_only: true
     networks:
       - lab
 
@@ -31,16 +40,26 @@ services:
     build:
       context: ./docker/lab/crucible
       dockerfile: Dockerfile
+    profiles: ["unsupported-experimental"]
     init: true
     command: ["sleep", "infinity"]
     working_dir: /workspace
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 64
+    mem_limit: 512m
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=256m
     volumes:
       - type: bind
         source: ${LAB_WORKSPACE}
         target: /workspace
+        read_only: true
     networks:
       - lab
 
 networks:
   lab:
     driver: bridge
+    internal: true

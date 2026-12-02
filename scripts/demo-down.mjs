@@ -1,40 +1,18 @@
 #!/usr/bin/env node
-/**
- * Stop demo containers. Pass a target to stop only one:
- *   npm run demo:down              # stop everything (docker compose down)
- *   npm run demo:down -- webapp    # stop only webapp-target
- *   npm run demo:down -- agent     # stop only agent-target
- */
-import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { runCommand } from "@security-gate/core";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const ROOT = path.resolve(__dirname, "..");
-
-const SERVICE_FOR = {
-  webapp: "webapp-target",
-  agent: "agent-target"
-};
-
-const target = (process.argv[2] || "").trim().toLowerCase();
-
-let args;
-if (!target) {
-  args = ["compose", "down"];
-} else if (SERVICE_FOR[target]) {
-  args = ["compose", "stop", SERVICE_FOR[target]];
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const services = { webapp: "webapp-target", agent: "agent-target" };
+const target = (process.argv[2] ?? "").trim().toLowerCase();
+if (target && !services[target]) {
+  console.error(`Unknown demo target "${target}". Use webapp, agent, or omit it.`);
+  process.exitCode = 2;
 } else {
-  console.error(
-    `Unknown demo target "${target}". Use one of: ${Object.keys(SERVICE_FOR).join(", ")} (or omit to stop all).`
-  );
-  process.exit(2);
+  const args = target ? ["compose", "stop", services[target]] : ["compose", "down"];
+  const result = await runCommand({ command: "docker", args, cwd: root, timeoutMs: 60_000 });
+  if (result.stdout) process.stdout.write(result.stdout);
+  if (result.stderr) process.stderr.write(result.stderr);
+  process.exitCode = result.ok ? 0 : 2;
 }
-
-const r = spawnSync("docker", args, {
-  cwd: ROOT,
-  encoding: "utf8",
-  shell: false,
-  stdio: "inherit"
-});
-process.exit(r.status ?? 1);
