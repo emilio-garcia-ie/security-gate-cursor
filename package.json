@@ -1,8 +1,13 @@
 {
   "name": "security-gate-cursor",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
-  "description": "Security Gate Cursor plugin — root scripts only; MCP server lives in mcp-server/.",
+  "description": "Local-first security workflow for AI coding tools.",
+  "workspaces": [
+    "mcp-server",
+    "packages/*"
+  ],
   "scripts": {
     "onboard": "node scripts/onboard.mjs",
     "report:export": "node scripts/export-final-report.mjs",
@@ -11,9 +16,30 @@
     "demo:webapp": "node scripts/demo-up.mjs webapp",
     "demo:agent": "node scripts/demo-up.mjs agent",
     "demo:up": "node scripts/demo-up.mjs",
-    "demo:down": "node scripts/demo-down.mjs"
+    "demo:down": "node scripts/demo-down.mjs",
+    "scan:staged": "node scripts/scan-staged.mjs",
+    "audit:deps": "node scripts/audit-deps.mjs",
+    "security-gate": "node packages/cli/bin/security-gate.mjs",
+    "test": "node scripts/test.mjs",
+    "check:syntax": "node scripts/typecheck.mjs",
+    "typecheck": "tsc -p tsconfig.runtime.json",
+    "typecheck:core": "tsc -p tsconfig.core.json",
+    "lint": "node scripts/lint.mjs",
+    "check": "npm run lint && npm run check:syntax && npm run typecheck && npm test",
+    "test:coverage": "node scripts/test.mjs --coverage",
+    "build": "node scripts/build.mjs",
+    "build:engine": "node scripts/build-bundled-semgrep.mjs",
+    "verify:artifact": "node scripts/verify-bundle.mjs && node scripts/verify-install.mjs",
+    "verify:reproducible": "node scripts/verify-reproducible.mjs",
+    "release:evidence": "node scripts/release-evidence.mjs"
   },
   "engines": {
-    "node": ">=18.18"
+    "node": ">=22 <25"
+  },
+  "packageManager": "npm@10.9.8",
+  "devDependencies": {
+    "@types/node": "26.5.0",
+    "esbuild": "0.25.10",
+    "typescript": "7.0.2"
   }
 }

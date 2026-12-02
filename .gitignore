@@ -6,10 +6,15 @@ node_modules/
 .DS_Store
 dist/
 demo/
-.cursor/
+.cursor/*
+!.cursor/plans/
+.cursor/plans/*
+!.cursor/plans/refactor-plan.md
+# Local HyperFrames / agent skills (personal; not for the remote repo)
+.agents/
 .security-gate/
 .deepsec/
 
-# Maintainer-only docs (everything under here except this README — see docs/_private/README.md)
-docs/_private/*
+# Maintainer-only docs (entire tree except this README — see docs/_private/README.md)
+docs/_private/**
 !docs/_private/README.md
