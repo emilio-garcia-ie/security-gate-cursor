@@ -19,7 +19,12 @@ const fields = {
   shannon_pentest: {
     status: z.object({ ...discovery, ok: z.boolean(), docker: capability, node, npx: capability, credentials: z.literal("[REDACTED]"),
       target: z.object({ ok: z.boolean(), reason: z.string(), host: z.string().optional(), scheme: z.string().optional() }).strict() }).strict().optional(),
-    install_plan: install.optional(), report_dir: z.string().optional(), files: z.array(z.string()).optional()
+    install_plan: install.optional(), report_dir: z.string().optional(), files: z.array(z.string()).optional(),
+    dry_run: z.literal(true).optional(), planned_command: z.array(z.string()).optional(), container_target: z.string().optional(),
+    pinned: z.object({ package: z.string(), version: z.string(), integrity: z.string(), worker_image: z.string() }).strict().optional(),
+    job: z.object({ run_id: z.string(), state: z.enum(["running", "completed", "failed", "cancelled"]), reason: z.string().optional(),
+      exit_code: z.number().int().nullable().optional(), stdout_tail: z.string().optional(), stderr_tail: z.string().optional() }).strict().optional(),
+    shannon_workspace: z.string().optional(), stopped: z.literal(true).optional(), next_step: z.string().optional(), limitation: z.string().optional()
   },
   lab_bootstrap: { ...Object.fromEntries(Object.entries(discovery).map(([key, value]) => [key, value.optional()])),
     docker: capability.optional(), python: capability.optional(), auto_start_performed: z.literal(false).optional(), install_plan: install.optional() },

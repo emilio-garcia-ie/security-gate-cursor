@@ -60,7 +60,8 @@ Only `completed/pass` represents complete coverage with zero findings. `complete
 | Reports | Existing local run only | Recognized credentials, home paths, internal hostname patterns and raw environments redacted; arbitrary secrets may remain, so review before sharing |
 | Dependency intelligence/auditors | Lockfile identities or auditor inputs; optional outbound service requests | Explicit network consent required; incomplete evidence cannot pass; reachability is not assessed |
 | Optional vendor status | Bounded metadata and local version probes | No package import, installer, scan or container start; unavailable tools are reported without crashing |
-| DeepSec/Shannon/lab mutations | Would involve source disclosure, external cost or target/container mutation | Disabled pending pinned, reviewed integration and authorization enforcement; creating a receipt does not enable them |
+| Shannon pentest (Tier 2, experimental) | Real exploits against a loopback target; repository source sent to the AI provider configured in Shannon; provider cost | Off by default. Requires project policy (`dynamic` and `external_ai`), no production signal, a matching one-time receipt and a verified pin of Shannon 3.6.1. A real run is not yet validated. See [Tier 2](TIER2_SHANNON.md) |
+| DeepSec/lab mutations | Would involve source disclosure, external cost or container mutation | Disabled pending pinned, reviewed integration and authorization enforcement; creating a receipt does not enable them |
 
 Local run records can contain sensitive project metadata. Report redaction does not rewrite those originals. Uninstall preserves local evidence; retention is currently user-managed. No telemetry is implemented. Rules and hooks are advisory, not host-independent enforcement.
 

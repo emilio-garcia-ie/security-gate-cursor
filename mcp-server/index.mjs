@@ -30,7 +30,7 @@ function advancedActionBlocked(action) {
     ok: false,
     state: "blocked",
     action,
-    blocked_reason: "Advanced actions are disabled by default in v0.4. They require explicit project policy and a short-lived local authorization receipt; receipt support is not yet enabled in this compatibility adapter."
+    blocked_reason: "This advanced action is disabled in this build. Only the Shannon pentest is wired to project policy and authorization receipts so far."
   };
 }
 
@@ -166,27 +166,27 @@ legacyTool(
 
 legacyTool(
   "shannon_pentest",
-  "Experimental Shannon discovery only. Setup and pentest are disabled in this build. Target eligibility requires literal loopback HTTP(S), without credentials, query or fragment; eligibility never grants authorization.",
+  "Tier 2 dynamic pentest through the pinned Shannon release. pentest runs only when the target is literal loopback HTTP(S), no production signal is found, .security-gate.json allows dynamic and external_ai, and a one-time receipt issued by the user in their own terminal matches the target. It starts a run and returns; it never reports a security verdict. Shannon executes real exploits and sends repository source to the user's configured AI provider. Never ask for, create or guess a receipt.",
   {
     action: z
-      .enum(["status", "install_plan", "setup", "pentest", "report"])
+      .enum(["status", "install_plan", "setup", "pentest", "stop", "report"])
       .optional()
       .default("status")
       .describe(
-        "status = discovery, not readiness; install_plan = prerequisites; report = local filenames only; setup and pentest = blocked"
+        "status = discovery, or the start job when run_id is given; install_plan = prerequisites; pentest = start an authorized run; stop = stop a run by shannon_workspace; report = local filenames only; setup = blocked, the user runs it"
       ),
     workspaceRoot: z.string().optional().describe("Optional absolute compatibility selector. It must match the host-configured workspace."),
-    target_url: z.string().optional().describe("Pentest target URL. Must point to a disposable / containerized environment."),
-    repo_path: z.string().optional().describe("Path to the source repo Shannon should analyze (defaults to workspaceRoot)."),
-    dryRun: z.boolean().optional().describe("When true with action=pentest, returns the planned command without spawning it.")
+    target_url: z.string().optional().describe("Pentest target. Literal loopback only, for example http://127.0.0.1:3000, and it must be disposable."),
+    receipt_id: z.string().optional().describe("One-time receipt ID printed by `security-gate authorize` in the user's own terminal."),
+    shannon_workspace: z.string().optional().describe("Value returned by pentest; required for stop."),
+    run_id: z.string().optional().describe("With action=status, the start job to read."),
+    repo_path: z.string().optional().describe("Deprecated and ignored. Shannon always analyzes the host-configured workspace."),
+    dryRun: z.boolean().optional().describe("When true with action=pentest, returns the planned command without consuming a receipt or running anything.")
   },
   async (args) => {
     const workspaceRoot = await resolveWorkspaceRoot(args);
-    const action = args.action ?? "status";
-    const payload = ["status", "install_plan", "report"].includes(action)
-      ? await runShannonAction({ workspaceRoot, action, targetUrl: args.target_url, repoPath: args.repo_path, dryRun: true })
-      : advancedActionBlocked(action);
-    return payload;
+    return runShannonAction({ workspaceRoot, action: args.action ?? "status", targetUrl: args.target_url, receiptId: args.receipt_id,
+      shannonWorkspace: args.shannon_workspace, runId: args.run_id, dryRun: args.dryRun === true, jobManager });
   }
 );
 
