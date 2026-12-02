@@ -1,8 +1,8 @@
 {
   "name": "security-gate",
   "displayName": "Security Gate",
-  "version": "0.3.2",
-  "description": "Three-layer security for Cursor: rules, evidence-grounded planning, and orchestrated scans (bundled OSS semgrep_scan + Crucible lab + Shannon Tier-2 + DeepSec Tier-3 + LlamaFirewall advisor) with a mandatory production safety handbrake before dynamic testing.",
+  "version": "0.4.0",
+  "description": "Check the exact code you changed, understand coverage and findings, review a fix, and recheck locally.",
   "author": {
     "name": "Security Gate contributors"
   },
@@ -23,11 +23,6 @@
   "category": "security",
   "skills": "./skills/",
   "rules": "./rules/",
-  "hooks": "./hooks/",
-  "mcpServers": {
-    "security-gate": {
-      "command": "node",
-      "args": ["${workspaceFolder}/mcp-server/index.mjs"]
-    }
-  }
+  "hooks": "./hooks/hooks.json",
+  "commands": "./commands/"
 }

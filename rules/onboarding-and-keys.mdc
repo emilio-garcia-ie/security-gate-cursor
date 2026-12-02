@@ -1,11 +1,10 @@
 ---
-description: After local onboard — API keys, canonical English docs, optional Spanish chat
-alwaysApply: true
+description: Security Gate setup guidance when explicitly requested
+alwaysApply: false
 ---
 
-# Security Gate — onboarding follow-up
+Use the packaged CLI's `doctor` to verify local MCP and engine readiness. Readiness does not prove Cursor has loaded the plugin; confirm that separately in the host.
 
-- Run `npm run onboard` from the repo root once per machine (see README).
-- For optional tools (Shannon, Crucible, DeepSec), use **exact env var names** from [docs/LLM_AND_KEYS_MATRIX.md](docs/LLM_AND_KEYS_MATRIX.md), [docs/API_KEY_ACQUISITION.md](docs/API_KEY_ACQUISITION.md), and [docs/FREE_VS_PAID_LLM.md](docs/FREE_VS_PAID_LLM.md). Never paste secrets into chat.
-- **Canonical documentation is English.** If the user writes in **Spanish**, reply in Spanish but keep **links and env var identifiers** in English as in the repo.
-- CLI Spanish is opt-in: `SECURITY_GATE_LOCALE=es` or `npm run onboard -- --locale=es`.
+The default check needs no API key. Do not ask users to paste secrets into chat. Installation and lifecycle mutations require an explicit user request; always inspect dry-run output and preserve existing installations and project data.
+
+Advanced vendor integrations remain disabled in this development build. Do not recommend bypass commands or infer authorization from a production-signal check.

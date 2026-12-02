@@ -3,7 +3,7 @@
   "hooks": {
     "sessionStart": [
       {
-        "command": "node ./hooks/session-hint.mjs"
+        "command": "node \"${CURSOR_PLUGIN_ROOT}/hooks/session-hint.mjs\""
       }
     ]
   }
