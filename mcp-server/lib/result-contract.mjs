@@ -1,0 +1,20 @@
+import * as z from "zod";
+import { assertResult } from "../../packages/core/src/results.mjs";
+
+export const v2ResultOutput = {
+  schema_version: z.literal("2"), run_id: z.string().min(1), recheck_of: z.string().optional(),
+  state: z.enum(["completed", "partial", "failed", "blocked", "cancelled", "not_run"]),
+  verdict: z.enum(["pass", "findings", "unknown"]),
+  started_at: z.string(), completed_at: z.string(),
+  scope: z.object({}).passthrough(),
+  coverage: z.object({ requested: z.number().int().nonnegative(), scanned: z.number().int().nonnegative(), skipped: z.number().int().nonnegative(), errors: z.number().int().nonnegative() }),
+  findings: z.array(z.unknown()), provenance: z.object({}).passthrough(),
+  limitations: z.array(z.string()), errors: z.array(z.unknown())
+};
+
+export function v2ToolResponse(result) {
+  assertResult(result);
+  z.object(v2ResultOutput).passthrough().parse(result);
+  return { structuredContent: result, content: [/** @type {{ type: "text", text: string }} */ ({ type: "text", text: JSON.stringify(result, null, 2) })],
+    isError: ["failed", "partial", "blocked", "cancelled"].includes(result.state) };
+}

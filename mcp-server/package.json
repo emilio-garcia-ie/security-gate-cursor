@@ -1,6 +1,6 @@
 {
   "name": "security-gate-mcp",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "description": "MCP server for Security Gate: production handbrake, project profiling, and intel cache helpers.",
@@ -19,10 +19,11 @@
     "smoke:intel": "node scripts/smoke-intel-layer2.mjs"
   },
   "engines": {
-    "node": ">=18.18"
+    "node": ">=22 <25"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.12.0",
-    "zod": "^3.25.0"
+    "@modelcontextprotocol/sdk": "1.30.0",
+    "@security-gate/core": "0.4.0",
+    "zod": "3.25.76"
   }
 }

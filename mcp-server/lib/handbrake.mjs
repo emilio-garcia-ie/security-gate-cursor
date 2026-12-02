@@ -2,8 +2,8 @@
  * Production safety handbrake: merge workspace .env* with process.env and detect production-like signals.
  * Extracted for reuse by MCP `handbrake_scan`, export scripts, and benchmarks.
  */
-import fs from "node:fs/promises";
-import path from "node:path";
+import { canonicalRoot } from "../../packages/core/src/paths.mjs";
+import { readConfinedFile } from "../../packages/core/src/storage.mjs";
 
 export const BLOCK_MESSAGE =
   "Production environment detected. Live exploit testing has been disabled to protect your data. Only static analysis (Tier 1) is available.";
@@ -21,26 +21,22 @@ const DEV_DB_HOST_ALLOWLIST = new Set([
   "redis"
 ]);
 
-async function readTextIfExists(p) {
-  try {
-    return await fs.readFile(p, "utf8");
-  } catch {
-    return "";
-  }
-}
-
 export function parseDotEnv(text) {
-  const out = {};
+  const out = Object.create(null);
   for (const line of text.split(/\r?\n/)) {
-    const t = line.trim();
+    const t = line.trim().replace(/^export\s+/, "");
     if (!t || t.startsWith("#")) continue;
     const eq = t.indexOf("=");
-    if (eq === -1) continue;
+    if (eq === -1) throw new Error("Unsupported or malformed environment declaration.");
     const key = t.slice(0, eq).trim();
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key) || ["__proto__", "constructor", "prototype"].includes(key)) throw new Error("Invalid environment key.");
     let val = t.slice(eq + 1).trim();
-    if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
-      val = val.slice(1, -1);
-    }
+    if (/\$\(|`/.test(val)) throw new Error("Executable environment expressions are not supported.");
+    if (val.startsWith('"') || val.startsWith("'")) {
+      const quote = val[0], end = val.lastIndexOf(quote);
+      if (end === 0 || (val.slice(end + 1).trim() && !val.slice(end + 1).trim().startsWith("#"))) throw new Error("Unterminated environment value.");
+      val = val.slice(1, end);
+    } else val = val.replace(/\s+#.*$/, "").trim();
     out[key] = val;
   }
   return out;
@@ -48,10 +44,10 @@ export function parseDotEnv(text) {
 
 export async function loadWorkspaceEnvFiles(root) {
   const names = [".env", ".env.local", ".env.production", ".env.production.local", ".env.development.local"];
-  const merged = {};
+  const merged = Object.create(null);
   for (const n of names) {
-    const p = path.join(root, n);
-    const txt = await readTextIfExists(p);
+    const bytes = await readConfinedFile(root, n, { optional: true, maxBytes: 100000 });
+    const txt = bytes ? new TextDecoder("utf-8", { fatal: true }).decode(bytes) : "";
     if (!txt) continue;
     Object.assign(merged, parseDotEnv(txt));
   }
@@ -108,18 +104,19 @@ export function productionHandbrake(env) {
   if (dbUrl) {
     const { host, dbName } = tryParseDbHost(dbUrl);
     if (host && !DEV_DB_HOST_ALLOWLIST.has(host)) {
-      reasons.push(`Database host "${host}" is not in the local/dev allowlist`);
+      reasons.push("Database host is not in the local/dev allowlist (value redacted)");
     }
     if (looksLikeProdDbName(dbName)) {
-      reasons.push(`Database name "${dbName}" looks production-like`);
+      reasons.push("Database name looks production-like (value redacted)");
     }
   }
 
-  const dynamicAllowed = reasons.length === 0;
+  // This detector may deny an action, but absence of a production signal is never authorization.
+  const dynamicAllowed = false;
   return {
     dynamic_allowed: dynamicAllowed,
     tier1_static_allowed: true,
-    user_message: dynamicAllowed ? "" : BLOCK_MESSAGE,
+    user_message: reasons.length ? BLOCK_MESSAGE : "Dynamic actions require explicit project policy and a short-lived local authorization receipt.",
     reasons,
     scanned_keys: [
       "NODE_ENV",
@@ -139,9 +136,9 @@ export function productionHandbrake(env) {
  * @returns {Promise<object>} Same shape as MCP `handbrake_scan` JSON body
  */
 export async function runHandbrakeScan(workspaceRoot) {
-  const root = path.resolve(workspaceRoot);
+  const root = await canonicalRoot(workspaceRoot);
   const fileEnv = await loadWorkspaceEnvFiles(root);
   const merged = mergeEnv(fileEnv);
   const result = productionHandbrake(merged);
-  return { workspaceRoot: root, ...result };
+  return { workspaceRoot: ".", ...result };
 }

@@ -1,28 +1,15 @@
 #!/usr/bin/env node
-/**
- * Smoke: onboard script dry-run must succeed (Node check).
- */
-import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { runCommand } from "@security-gate/core";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const REPO = path.resolve(__dirname, "..", "..");
-const onboard = path.join(REPO, "scripts", "onboard.mjs");
-
-const r = spawnSync(process.execPath, [onboard, "--dry-run"], {
-  encoding: "utf8",
-  cwd: REPO,
-  env: { ...process.env, SECURITY_GATE_LOCALE: "en" }
-});
-
-if (r.status !== 0) {
-  console.error("[smoke-onboard] FAIL exit", r.status, r.stderr?.slice(0, 2000));
-  process.exit(1);
+const directory = path.dirname(fileURLToPath(import.meta.url));
+const repository = path.resolve(directory, "..", "..");
+const onboard = path.join(repository, "scripts", "onboard.mjs");
+const result = await runCommand({ command: process.execPath, args: [onboard, "--dry-run"], cwd: repository, env: { SECURITY_GATE_LOCALE: "en" }, timeoutMs: 15_000 });
+if (!result.ok || (!result.stdout.includes("Done") && !result.stdout.includes("next steps"))) {
+  console.error("[smoke-onboard] FAIL", result.stderr || result.stdout);
+  process.exitCode = 1;
+} else {
+  console.error("[smoke-onboard] OK");
 }
-if (!r.stdout.includes("Done") && !r.stdout.includes("next steps")) {
-  console.error("[smoke-onboard] FAIL missing Done/next steps in stdout");
-  console.error(r.stdout);
-  process.exit(1);
-}
-console.error("[smoke-onboard] OK");

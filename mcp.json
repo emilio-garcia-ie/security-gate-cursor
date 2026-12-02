@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "security-gate": {
+      "command": "node",
+      "args": ["${PLUGIN_ROOT}/dist/mcp/index.mjs"],
+      "cwd": "${PLUGIN_ROOT}",
+      "env": {
+        "SECURITY_GATE_WORKSPACE": "${workspaceFolder}"
+      }
+    }
+  }
+}
