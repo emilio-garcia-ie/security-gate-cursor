@@ -1,0 +1,299 @@
+{
+  "schema_version": 1,
+  "platform": "darwin-arm64",
+  "status": "qualified_not_shippable",
+  "python": {
+    "distribution": "python-build-standalone",
+    "version": "3.12.14",
+    "release": "20260901",
+    "source": "https://github.com/astral-sh/python-build-standalone/releases/download/20260901/cpython-3.12.14%2B20260901-aarch64-apple-darwin-install_only.tar.gz",
+    "sha256": "3ee3ee547cedfeb7c2b16b2b7156039f7b470bb8f857e226fd3d2eb11db83c76",
+    "license_review": "pending"
+  },
+  "semgrep": {
+    "version": "1.176.1",
+    "wheel": "semgrep-1.176.1-cp310.cp311.cp312.cp313.cp314.py310.py311.py312.py313.py314-none-macosx_11_0_arm64.whl",
+    "sha256": "ce35dc0b9c34bb95e16f487699646a461e9b2aceda073e773526e0836dbf73ba",
+    "license_expression": "LGPL-2.1-or-later"
+  },
+  "wheelhouse": {
+    "python_tag": "cp312",
+    "count": 66,
+    "canonical_manifest_sha256": "8af1a499aca908e7b6404b10d66b5fe895306fd18040ad666e52d51380d2b059",
+    "wheels": [
+      {
+        "file": "annotated_types-0.8.0-py3-none-any.whl",
+        "sha256": "f072f4d804ea359e4eaf198b1af7a8b0943881a87f31bb764f8bf219bb9419e0"
+      },
+      {
+        "file": "anyio-4.15.1-py3-none-any.whl",
+        "sha256": "6152fdbbf9a77fdec97731721bebf7c4c44f7c29b424b0065826173efc7ed101"
+      },
+      {
+        "file": "attrs-26.1.0-py3-none-any.whl",
+        "sha256": "c647aa4a12dfbad9333ca4e71fe62ddc36f4e63b2d260a37a8b83d2f043ac309"
+      },
+      {
+        "file": "boltons-21.0.0-py2.py3-none-any.whl",
+        "sha256": "b9bb7b58b2b420bbe11a6025fdef6d3e5edc9f76a42fb467afe7ca212ef9948b"
+      },
+      {
+        "file": "bracex-3.0.1-py3-none-any.whl",
+        "sha256": "6523ad83aeb5098a4ee597cff0f964442ff74e460bd3fafaffab6a013ff2288c"
+      },
+      {
+        "file": "certifi-2026.7.22-py3-none-any.whl",
+        "sha256": "62f22742b58a1a33014a2b6b706588a8d7e2a88ae7bd1a6ebe8c992928483775"
+      },
+      {
+        "file": "cffi-2.1.1-cp312-cp312-macosx_11_0_arm64.whl",
+        "sha256": "f81b3b8f3d4e343550fa4baa0e479bba9f2d29ce9c2e9b51d1ce1718d7442fcf"
+      },
+      {
+        "file": "charset_normalizer-3.5.1-cp312-cp312-macosx_10_13_universal2.whl",
+        "sha256": "5b6d1386bf0096d26d3a863dc0a487a5b4eb9aa93cf5ba69683d29dde6b9d60f"
+      },
+      {
+        "file": "click-8.4.2-py3-none-any.whl",
+        "sha256": "e6f9f66136c816745b9d65817da91d61d957fb16e02e4dcd0552553c5a197b76"
+      },
+      {
+        "file": "click_option_group-0.5.9-py3-none-any.whl",
+        "sha256": "ad2599248bd373e2e19bec5407967c3eec1d0d4fc4a5e77b08a0481e75991080"
+      },
+      {
+        "file": "colorama-0.4.6-py2.py3-none-any.whl",
+        "sha256": "4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6"
+      },
+      {
+        "file": "cryptography-50.0.1-cp311-abi3-macosx_11_0_arm64.whl",
+        "sha256": "b8f852c65863251b9e3a1b8c150ce21e59b522dbb6a7d4bc80e680d38388e986"
+      },
+      {
+        "file": "exceptiongroup-1.2.2-py3-none-any.whl",
+        "sha256": "3111b9d131c238bec2f8f516e123e14ba243563fb135d3fe885990585aa7795b"
+      },
+      {
+        "file": "face-26.0.1-py3-none-any.whl",
+        "sha256": "ab0a83c37c9789dce658a67a9a80eafaa113c9ec37c5a9d950ff5480542a062d"
+      },
+      {
+        "file": "glom-25.12.0-py3-none-any.whl",
+        "sha256": "b9f21e77f71a6576a43864e85066b8cc3f0f778d0d50961563f8981377a6dcb1"
+      },
+      {
+        "file": "googleapis_common_protos-1.75.3-py3-none-any.whl",
+        "sha256": "a018d2bf098ca9fb6faa08d5bb780e2a2c2f73c566f069761331386c9596d3f2"
+      },
+      {
+        "file": "h11-0.16.0-py3-none-any.whl",
+        "sha256": "63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86"
+      },
+      {
+        "file": "httpcore-1.0.9-py3-none-any.whl",
+        "sha256": "2d400746a40668fc9dec9810239072b40b4484b640a8c38fd654a024c7a1bf55"
+      },
+      {
+        "file": "httpx-0.28.1-py3-none-any.whl",
+        "sha256": "d909fcccc110f8c7faf814ca82a9a4d816bc5a6dbfea25d6591d6985b8ba59ad"
+      },
+      {
+        "file": "httpx_sse-0.4.3-py3-none-any.whl",
+        "sha256": "0ac1c9fe3c0afad2e0ebb25a934a59f4c7823b60792691f779fad2c5568830fc"
+      },
+      {
+        "file": "idna-3.19-py3-none-any.whl",
+        "sha256": "815e7be7a7806d54abb586dc943addc79e8b2ee16915059658cbeff4b1b43bf4"
+      },
+      {
+        "file": "importlib_metadata-8.7.1-py3-none-any.whl",
+        "sha256": "5a1f80bf1daa489495071efbb095d75a634cf28a8bc299581244063b53176151"
+      },
+      {
+        "file": "jsonschema-4.25.1-py3-none-any.whl",
+        "sha256": "3fba0169e345c7175110351d456342c364814cfcf3b964ba4587f22915230a63"
+      },
+      {
+        "file": "jsonschema_specifications-2025.9.1-py3-none-any.whl",
+        "sha256": "98802fee3a11ee76ecaca44429fda8a41bff98b00a0f2838151b113f210cc6fe"
+      },
+      {
+        "file": "markdown_it_py-4.2.0-py3-none-any.whl",
+        "sha256": "9f7ebbcd14fe59494226453aed97c1070d83f8d24b6fc3a3bcf9a38092641c4a"
+      },
+      {
+        "file": "mcp-1.29.0-py3-none-any.whl",
+        "sha256": "f5a075bb611f23d6f4d080c6a1699fa62772eebc562ba9e66b306ddde1c755f7"
+      },
+      {
+        "file": "mdurl-0.1.2-py3-none-any.whl",
+        "sha256": "84008a41e51615a49fc9966191ff91509e3c40b939176e643fd50a5c2196b8f8"
+      },
+      {
+        "file": "opentelemetry_api-1.37.0-py3-none-any.whl",
+        "sha256": "accf2024d3e89faec14302213bc39550ec0f4095d1cf5ca688e1bfb1c8612f47"
+      },
+      {
+        "file": "opentelemetry_exporter_otlp_proto_common-1.37.0-py3-none-any.whl",
+        "sha256": "53038428449c559b0c564b8d718df3314da387109c4d36bd1b94c9a641b0292e"
+      },
+      {
+        "file": "opentelemetry_exporter_otlp_proto_http-1.37.0-py3-none-any.whl",
+        "sha256": "54c42b39945a6cc9d9a2a33decb876eabb9547e0dcb49df090122773447f1aef"
+      },
+      {
+        "file": "opentelemetry_instrumentation-0.58b0-py3-none-any.whl",
+        "sha256": "50f97ac03100676c9f7fc28197f8240c7290ca1baa12da8bfbb9a1de4f34cc45"
+      },
+      {
+        "file": "opentelemetry_instrumentation_requests-0.58b0-py3-none-any.whl",
+        "sha256": "672a0be0bb5b52bea0c11820b35e27edcf4cd22d34abe4afc59a92a80519f8a8"
+      },
+      {
+        "file": "opentelemetry_instrumentation_threading-0.58b0-py3-none-any.whl",
+        "sha256": "eacc072881006aceb5b9b6831bcdce718c67ef6f31ac0b32bd6a23a94d979b4a"
+      },
+      {
+        "file": "opentelemetry_proto-1.37.0-py3-none-any.whl",
+        "sha256": "8ed8c066ae8828bbf0c39229979bdf583a126981142378a9cbe9d6fd5701c6e2"
+      },
+      {
+        "file": "opentelemetry_sdk-1.37.0-py3-none-any.whl",
+        "sha256": "8f3c3c22063e52475c5dbced7209495c2c16723d016d39287dfc215d1771257c"
+      },
+      {
+        "file": "opentelemetry_semantic_conventions-0.58b0-py3-none-any.whl",
+        "sha256": "5564905ab1458b96684db1340232729fce3b5375a06e140e8904c78e4f815b28"
+      },
+      {
+        "file": "opentelemetry_util_http-0.58b0-py3-none-any.whl",
+        "sha256": "6c6b86762ed43025fbd593dc5f700ba0aa3e09711aedc36fd48a13b23d8cb1e7"
+      },
+      {
+        "file": "packaging-26.3-py3-none-any.whl",
+        "sha256": "d7193f7c8e4e93f444fde0262bf90af30e16fa0ad0ad44cb553c87339b23cd1c"
+      },
+      {
+        "file": "peewee-3.19.0-py3-none-any.whl",
+        "sha256": "de220b94766e6008c466e00ce4ba5299b9a832117d9eb36d45d0062f3cfd7417"
+      },
+      {
+        "file": "protobuf-6.33.6-cp39-abi3-macosx_10_9_universal2.whl",
+        "sha256": "9720e6961b251bde64edfdab7d500725a2af5280f3f4c87e57c0208376aa8c3a"
+      },
+      {
+        "file": "pycparser-3.0-py3-none-any.whl",
+        "sha256": "b727414169a36b7d524c1c3e31839a521725078d7b2ff038656844266160a992"
+      },
+      {
+        "file": "pydantic-2.13.5-py3-none-any.whl",
+        "sha256": "346a034f080da3755d8e9cb5e00e8b07de1d39e4f6e2c87d8ab7cafa0b269a73"
+      },
+      {
+        "file": "pydantic_core-2.46.5-cp312-cp312-macosx_11_0_arm64.whl",
+        "sha256": "a39ac25a9a2fa4072efdb429833c4a4c8009a51ff9eea3eeae131713cd27991e"
+      },
+      {
+        "file": "pydantic_settings-2.15.0-py3-none-any.whl",
+        "sha256": "0ba092c291c94baceb5eff768aa0d56400a457585bc0175925a5a5510303da42"
+      },
+      {
+        "file": "pygments-2.21.0-py3-none-any.whl",
+        "sha256": "2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9"
+      },
+      {
+        "file": "pyjwt-2.13.0-py3-none-any.whl",
+        "sha256": "66adcc2aff09b3f1bbd95fc1e1577df8ac8723c978552fd43304c8a290ac5728"
+      },
+      {
+        "file": "python_dotenv-1.2.3-py3-none-any.whl",
+        "sha256": "904552145e8bfed22162c09dab1c2b9b54fefa7b23ba780f4f26ca0316b0f0d9"
+      },
+      {
+        "file": "python_multipart-0.0.32-py3-none-any.whl",
+        "sha256": "ff6d3f776f16878c894e52e107296ffc890e913c611b1a4ec6c44e2821fe2e23"
+      },
+      {
+        "file": "referencing-0.37.0-py3-none-any.whl",
+        "sha256": "381329a9f99628c9069361716891d34ad94af76e461dcb0335825aecc7692231"
+      },
+      {
+        "file": "requests-2.34.2-py3-none-any.whl",
+        "sha256": "2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1c061f4907e278e0"
+      },
+      {
+        "file": "rich-15.0.0-py3-none-any.whl",
+        "sha256": "33bd4ef74232fb73fe9279a257718407f169c09b78a87ad3d296f548e27de0bb"
+      },
+      {
+        "file": "rpds_py-2026.6.3-cp312-cp312-macosx_11_0_arm64.whl",
+        "sha256": "538949e262e46caa31ac01bdb3c1e8f642622922cacbabbae6a8445d9dc33eaf"
+      },
+      {
+        "file": "ruamel_yaml-0.19.1-py3-none-any.whl",
+        "sha256": "27592957fedf6e0b62f281e96effd28043345e0e66001f97683aa9a40c667c93"
+      },
+      {
+        "file": "ruamel_yaml_clib-0.2.15-cp312-cp312-macosx_11_0_arm64.whl",
+        "sha256": "64da03cbe93c1e91af133f5bec37fd24d0d4ba2418eaf970d7166b0a26a148a2"
+      },
+      {
+        "file": "semantic_version-2.10.0-py2.py3-none-any.whl",
+        "sha256": "de78a3b8e0feda74cabc54aab2da702113e33ac9d9eb9d2389bcf1f58b7d9177"
+      },
+      {
+        "file": "semgrep-1.176.1-cp310.cp311.cp312.cp313.cp314.py310.py311.py312.py313.py314-none-macosx_11_0_arm64.whl",
+        "sha256": "ce35dc0b9c34bb95e16f487699646a461e9b2aceda073e773526e0836dbf73ba"
+      },
+      {
+        "file": "sse_starlette-3.4.11-py3-none-any.whl",
+        "sha256": "c7b2244bdff016fe7f64e10075e89a3e6bbf899649cc89b0fe884b5545042453"
+      },
+      {
+        "file": "starlette-1.6.0-py3-none-any.whl",
+        "sha256": "a86dd39d14bb45f85a3d18525215a9ef0cfd1f192ac793220e72598c90335f0c"
+      },
+      {
+        "file": "tomli-2.4.1-cp312-cp312-macosx_11_0_arm64.whl",
+        "sha256": "7f86fd587c4ed9dd76f318225e7d9b29cfc5a9d43de44e5754db8d1128487085"
+      },
+      {
+        "file": "typing_extensions-4.16.0-py3-none-any.whl",
+        "sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8"
+      },
+      {
+        "file": "typing_inspection-0.4.4-py3-none-any.whl",
+        "sha256": "65b8397ba37ccbce054456aaccddfc91e6e3083c92824df348d96ca832f3f147"
+      },
+      {
+        "file": "urllib3-2.7.0-py3-none-any.whl",
+        "sha256": "9fb4c81ebbb1ce9531cce37674bbc6f1360472bc18ca9a553ede278ef7276897"
+      },
+      {
+        "file": "uvicorn-0.52.4-py3-none-any.whl",
+        "sha256": "f86e41a149d7d05a9969337e3946a9c171c06a5d42680896daaba624aeac8da1"
+      },
+      {
+        "file": "wcmatch-8.5.2-py3-none-any.whl",
+        "sha256": "17d3ad3758f9d0b5b4dedc770b65420d4dac62e680229c287bf24c9db856a478"
+      },
+      {
+        "file": "wrapt-1.17.3-cp312-cp312-macosx_11_0_arm64.whl",
+        "sha256": "6b538e31eca1a7ea4605e44f81a48aa24c4632a277431a6ed3f328835901f4fd"
+      },
+      {
+        "file": "zipp-4.1.0-py3-none-any.whl",
+        "sha256": "25ad4e16390cd314347dd8f1de67a2ac538ae658ed4ab9db16029c07c188e97f"
+      }
+    ]
+  },
+  "relocation_proof": {
+    "date": "2026-09-07",
+    "command": "security-gate-semgrep wrapper through core private runtime",
+    "result": "semgrep 1.176.1 passed safe and known-finding fixture checks after payload relocation",
+    "limitations": [
+      "The wrapper and payload exist only in an isolated temporary qualification environment.",
+      "This lock does not establish redistribution approval, production payload assembly, artifact-manifest support, signing, notarization, or Cursor-host validation."
+    ]
+  }
+}
