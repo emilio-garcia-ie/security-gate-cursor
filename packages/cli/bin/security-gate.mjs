@@ -87,6 +87,10 @@ try {
     const operation = args.operation ?? ({ dynamic: "shannon_pentest", "external-ai": "deepsec_scan", lab: "lab_start" }[args.kind]);
     if (!operation) throw new Error("authorize requires --operation or --kind dynamic|external-ai|lab.");
     const split = (value) => value ? value.split(",").filter(Boolean) : [];
+    // For a pentest the only consented destination is the loopback target itself.
+    if (operation === "shannon_pentest" && !args.network && args.target) {
+      try { args.network = new URL(args.target).hostname.replace(/^\[|\]$/g, ""); } catch { /* Rejected with a clear message below. */ }
+    }
     const { receipt, receiptPath } = await issueAuthorizationReceipt({
       workspaceRoot, operation, target: args.target ?? null, fileManifest: split(args.files), provider: args.provider ?? null,
       networkDestinations: split(args.network), ttlMs: args.ttl ? Number(args.ttl) * 1000 : undefined,

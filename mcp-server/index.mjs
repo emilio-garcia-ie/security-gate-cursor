@@ -70,9 +70,9 @@ function metadataTool(name, description, fields, handler, failureFields = {}) {
 
 metadataTool(
   "handbrake_scan",
-  "Read bounded local environment hints. This detector may deny dynamic work but never authorizes it. Unsupported, malformed or unsafe inputs fail explicitly; metadata completion is not a security pass.",
+  "Read bounded local environment hints and the project policy. dynamic_allowed is true only when no production signal is found and .security-gate.json allows dynamic work; it means not blocked, never authorized, and each run still needs its own receipt. Unsupported, malformed or unsafe inputs fail explicitly; metadata completion is not a security pass.",
   {
-    workspaceRoot: z.literal(".").optional(), dynamic_allowed: z.literal(false),
+    workspaceRoot: z.literal(".").optional(), dynamic_allowed: z.boolean(),
     tier1_static_allowed: z.boolean().optional(), user_message: z.string().optional(),
     reasons: z.array(z.string()).optional(), scanned_keys: z.array(z.string()).optional()
   },

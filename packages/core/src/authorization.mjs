@@ -5,7 +5,8 @@ import { canonicalRoot } from "./paths.mjs";
 import { readConfinedFile, confinedPath, writeJsonAtomically } from "./storage.mjs";
 import { isObject } from "./intelligence.mjs";
 
-const OPERATION_KINDS = Object.freeze({ deepsec_scan: "external_ai", shannon_pentest: "dynamic", lab_start: "lab", lab_stop: "lab" });
+// Shannon attacks a target and sends repository source to an AI provider, so it needs both grants.
+const OPERATION_KINDS = Object.freeze({ deepsec_scan: ["external_ai"], shannon_pentest: ["dynamic", "external_ai"], lab_start: ["lab"], lab_stop: ["lab"] });
 const uuid = (value) => typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value);
 function stableJson(value) {
   if (Array.isArray(value)) return "[" + value.map(stableJson).join(",") + "]";
@@ -15,7 +16,7 @@ function stableJson(value) {
 const digest = (value) => crypto.createHash("sha256").update(stableJson(value)).digest("hex");
 function permits(policy, operation) {
   if (!Object.hasOwn(OPERATION_KINDS, operation)) throw new Error("Unsupported advanced operation.");
-  return policy.advanced_actions[OPERATION_KINDS[operation]] === true;
+  return OPERATION_KINDS[operation].every((kind) => policy.advanced_actions[kind] === true);
 }
 export function validateProjectPolicy(value) {
   if (!isObject(value) || value.schema_version !== 1 || Object.keys(value).some((key) => !["schema_version", "advanced_actions"].includes(key)) || !isObject(value.advanced_actions) || Object.entries(value.advanced_actions).some(([key, enabled]) => !["dynamic", "external_ai", "lab"].includes(key) || typeof enabled !== "boolean")) throw new Error("Invalid project policy schema or unknown key.");
@@ -52,7 +53,8 @@ async function binding({ workspaceRoot, operation, target = null, fileManifest =
     const bytes = await readConfinedFile(workspaceRoot, relative, { maxBytes: 1_000_000 });
     files.push({ path: relative, sha256: crypto.createHash("sha256").update(bytes).digest("hex") });
   }
-  return { workspace_root: workspaceRoot, operation, target, file_manifest: files, provider, network_destinations: [...networkDestinations].sort(), disposable_target: disposableTarget };
+  // Store the normalised URL so "http://127.0.0.1:3000" and ".../" bind to the same target.
+  return { workspace_root: workspaceRoot, operation, target: operation === "shannon_pentest" ? loopbackTarget(target) : target, file_manifest: files, provider, network_destinations: [...networkDestinations].sort(), disposable_target: disposableTarget };
 }
 function validateReceipt(receipt, expectedId, now) {
   const fields = ["schema_version", "receipt_id", "workspace_root", "operation", "target", "file_manifest", "provider", "network_destinations", "disposable_target", "policy_hash", "binding_hash", "issued_at", "expires_at"];
@@ -73,7 +75,8 @@ export async function issueAuthorizationReceipt({ ttlMs = 300000, isInteractive 
   const policy = await readProjectPolicy(root);
   if (!permits(policy.policy, input.operation)) throw new Error("Project policy does not permit this operation.");
   const bound = await binding({ ...input, workspaceRoot: root });
-  if (await confirm({ ...bound, policy_hash: policy.hash, ttl_ms: ttlMs, cost: input.operation === "deepsec_scan" ? "External model charges are unknown and may be incurred." : "No external AI requested.", host_approval_required: true }) !== true) throw new Error("Authorization was not confirmed.");
+  if (await confirm({ ...bound, policy_hash: policy.hash, ttl_ms: ttlMs, cost: OPERATION_KINDS[input.operation].includes("external_ai") ? "External model charges are unknown and may be incurred." : "No external AI requested.",
+    disclosure: input.operation === "shannon_pentest" ? "Shannon runs real exploits against the target and sends repository source to the AI provider configured in Shannon. Security Gate cannot restrict which provider that is." : "Listed files are sent to the named provider.", host_approval_required: true }) !== true) throw new Error("Authorization was not confirmed.");
   // Reject edits occurring while the user reviews the disclosure.
   if ((await readProjectPolicy(root)).hash !== policy.hash || stableJson(await binding({ ...input, workspaceRoot: root })) !== stableJson(bound)) throw new Error("Policy or source files changed during confirmation.");
   const issued = now();

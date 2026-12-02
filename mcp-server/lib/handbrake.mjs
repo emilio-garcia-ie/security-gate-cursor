@@ -4,6 +4,7 @@
  */
 import { canonicalRoot } from "../../packages/core/src/paths.mjs";
 import { readConfinedFile } from "../../packages/core/src/storage.mjs";
+import { readProjectPolicy } from "../../packages/core/src/authorization.mjs";
 
 export const BLOCK_MESSAGE =
   "Production environment detected. Live exploit testing has been disabled to protect your data. Only static analysis (Tier 1) is available.";
@@ -91,7 +92,11 @@ function looksLikeProdDbName(name) {
   return false;
 }
 
-export function productionHandbrake(env) {
+/**
+ * @param {Record<string, unknown>} env
+ * @param {{ policyAllowsDynamic?: boolean }} [options]
+ */
+export function productionHandbrake(env, { policyAllowsDynamic = false } = {}) {
   const reasons = [];
   const e = (k) => (env[k] ?? "").toString().trim();
 
@@ -111,12 +116,16 @@ export function productionHandbrake(env) {
     }
   }
 
-  // This detector may deny an action, but absence of a production signal is never authorization.
-  const dynamicAllowed = false;
+  // Absence of a production signal is never enough on its own. The project must
+  // also opt in through its policy file. Even then this answer means "not blocked":
+  // each run still needs its own short-lived authorization receipt.
+  const dynamicAllowed = reasons.length === 0 && policyAllowsDynamic === true;
   return {
     dynamic_allowed: dynamicAllowed,
     tier1_static_allowed: true,
-    user_message: reasons.length ? BLOCK_MESSAGE : "Dynamic actions require explicit project policy and a short-lived local authorization receipt.",
+    user_message: reasons.length ? BLOCK_MESSAGE
+      : dynamicAllowed ? "No production signals found and the project policy allows dynamic work. Each run still needs its own short-lived authorization receipt."
+        : "Dynamic actions require explicit project policy and a short-lived local authorization receipt.",
     reasons,
     scanned_keys: [
       "NODE_ENV",
@@ -139,6 +148,9 @@ export async function runHandbrakeScan(workspaceRoot) {
   const root = await canonicalRoot(workspaceRoot);
   const fileEnv = await loadWorkspaceEnvFiles(root);
   const merged = mergeEnv(fileEnv);
-  const result = productionHandbrake(merged);
+  let policyAllowsDynamic = false;
+  try { policyAllowsDynamic = (await readProjectPolicy(root)).policy.advanced_actions.dynamic === true; }
+  catch { /* A missing or invalid policy grants nothing. */ }
+  const result = productionHandbrake(merged, { policyAllowsDynamic });
   return { workspaceRoot: ".", ...result };
 }
