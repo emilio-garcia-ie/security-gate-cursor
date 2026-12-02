@@ -1,7 +1,9 @@
 # Security Gate — Configuration map (where everything lives)
 
+> Historical reference. The v0.4 source of truth is [Current workflow](CURRENT_WORKFLOW.md). This file still documents superseded symlink installs, nested `mcp-server` dependencies, Docker fallbacks, vendor actions, and caller-selected workspaces. Do not use those sections as current setup or security guidance.
+
 Use this as the **single checklist** so you know **what to configure**, **where**, and **in what order**.  
-Replace `REPO` with your clone path if it differs (example: `/Users/emilio/Desktop/security-gate-cursor`).
+Replace `REPO` with your clone path if it differs (example: `/absolute/path/to/security-gate-cursor`).
 
 ---
 
@@ -23,7 +25,7 @@ Replace `REPO` with your clone path if it differs (example: `/Users/emilio/Deskt
 **Create / fix the symlink (run from anywhere):**
 
 ```bash
-REPO="/Users/emilio/Desktop/security-gate-cursor"
+REPO="/absolute/path/to/security-gate-cursor"
 mkdir -p "$HOME/.cursor/plugins/local"
 ln -sfn "$REPO" "$HOME/.cursor/plugins/local/security-gate"
 ls -la "$HOME/.cursor/plugins/local/security-gate"
@@ -40,7 +42,7 @@ Typical `security-gate` entry (absolute path to **this** repo’s MCP server):
 ```json
 "security-gate": {
   "command": "node",
-  "args": ["/Users/emilio/Desktop/security-gate-cursor/mcp-server/index.mjs"]
+  "args": ["/absolute/path/to/security-gate-cursor/mcp-server/index.mjs"]
 }
 ```
 
@@ -120,7 +122,9 @@ REPO/
 │   ├── demo-up.mjs                ← picks free ports + prints URLs
 │   ├── demo-down.mjs
 │   ├── export-final-report.mjs
-│   └── benchmark-demo.mjs
+│   ├── benchmark-demo.mjs
+│   ├── scan-staged.mjs            ← Semgrep on git-staged files (host CLI)
+│   └── audit-deps.mjs             ← npm audit / pip-audit / cargo audit (best-effort)
 ├── demo/                          ← cloned demos (gitignored in this template)
 │   ├── cursor-webinar-sec/
 │   └── damn-vulnerable-llm-agent/   (+ Dockerfile patch for Debian)
@@ -150,7 +154,7 @@ Run from **`REPO`** unless noted.
 
 ```bash
 # 0. Define REPO once per shell session
-REPO="/Users/emilio/Desktop/security-gate-cursor"
+REPO="/absolute/path/to/security-gate-cursor"
 ```
 
 ### 3.1 MCP dependencies + smoke (proves Node + MCP code)
@@ -224,6 +228,44 @@ The Security Gate MCP server ships a `semgrep_scan` tool (`mcp-server/lib/semgre
 
 If both host CLI and Docker are absent, `semgrep_scan action=status` returns the install hint instead of crashing — the wrapper never assumes a binary exists.
 
+#### Two-pass recipe (MCP)
+
+1. **`action=status`** — confirm host vs Docker engine.
+2. **First pass:** `scan_path` with default **`p/ci`** (or a narrower `target_path` for large repos).
+3. **Second pass:** when the change touches auth, public API surface, uploads, parsers, deserialization, cryptography, HTTP security headers (CSP/CORS), JWT or OAuth, or external integrations — call `scan_path` again with `config="p/owasp-top-ten"` or `config="p/r2c-security-audit"`. Pick the stricter pack that matches your languages.
+
+Example (second pass):
+
+```jsonc
+{ "name": "semgrep_scan", "arguments": { "action": "scan_path", "target_path": "src", "config": "p/owasp-top-ten" } }
+```
+
+For secret-detection rule packs, names vary by Semgrep release — use `semgrep scan --help` and the Semgrep rule registry to confirm what your installed CE supports before relying on a specific pack id.
+
+#### CLI — scan only staged files (`npm run scan:staged`)
+
+From the **repository root** (any project where you run this command), with **`git`** and host **`semgrep`** on `PATH`:
+
+```bash
+npm run scan:staged
+```
+
+Uses **`SEMGREP_STAGED_CONFIG`** if set (default **`p/ci`**). Scans at most **200** staged files per run; if you exceed that, split the commit or widen staging in chunks. Exit code follows Semgrep (e.g. **1** when findings exist) so local hooks or CI can fail the step.
+
+#### CLI — dependency advisories (`npm run audit:deps`)
+
+From the **repository root**, best-effort calls to host tools (no MCP):
+
+| Manifest | Command (if tool on `PATH`) | Notes |
+|----------|----------------------------|--------|
+| `package.json` | `npm audit --json` | Requires **npm** and a **`package-lock.json`** next to `package.json` at the **repo root**. If npm returns **`ENOLOCK`** at the root but **`mcp-server/package.json`** and **`mcp-server/package-lock.json`** exist, the script runs a **second** `npm audit --json` with `cwd` **`mcp-server/`** (both attempts appear in the JSON report and summary as `npm [root]` / `npm [mcp-server]`). Exit **1** when advisories are reported. |
+| `requirements.txt` or `pyproject.toml` | `pip-audit --format json` | Requires **`pip-audit`** (`pip install pip-audit`). Skipped with a hint if missing. |
+| `Cargo.toml` | `cargo audit --json` | Requires **Rust toolchain** + [`cargo-audit`](https://github.com/rustsec/rustsec/tree/main/cargo-audit). Skipped if `cargo audit` fails to start. |
+
+Summary prints to stdout; full structured output is written to **`.security-gate/reports/audit-deps-latest.json`**. Each npm attempt is a separate object in **`results`** (with a **`workspace`** field: **`"."`** for the root run, **`"mcp-server"`** for the automatic fallback). The script **does not** fail the whole run if one ecosystem is missing — it records `skipped` and continues. A **best-effort** failure in the `mcp-server/` fallback does not abort the script; stderr is captured on the fallback row. Overall exit code: **1** if any executed audit exited **1** (vulnerabilities reported), **2** if any audit exited **>1** (tool error), else **0**.
+
+For a **copy-paste git hook** that runs **`npm run scan:staged`** and **`npm run audit:deps`**, see **[`docs/PRE_COMMIT_TEMPLATE.md`](PRE_COMMIT_TEMPLATE.md)**.
+
 ### 3.6 Shannon (Tier 2 web/API pentest) — host integration, not Docker lab
 
 Shannon (KeygraphHQ) is wrapped by the **`shannon_pentest`** MCP tool. Like DeepSec, it is host-based (`npx @keygraph/shannon`) and orchestrates its own Docker containers internally.
@@ -269,7 +311,7 @@ Call order from the agent: `deepsec_review action=status` → if missing, `actio
 - [ ] `cd mcp-server && npm run smoke:all` → all OK  
 - [ ] `~/.cursor/hooks.json` valid (nested `"hooks"`) if you use global hooks  
 - [ ] `handbrake_scan` returns JSON in chat  
-- [ ] (Optional) `npm run demo:up` prints URLs and both UIs load  
+- [ ] (Optional) `npm run demo:webapp` and `npm run demo:agent` (separate runs) each print a URL and the matching UI loads  
 - [ ] (Optional) `intel_refresh` + `layer2_brief` when you want Layer 2 cache  
 - [ ] (Other app only) `SECURITY_GATE_WORKSPACE` in `~/.cursor/mcp.json` for `security-gate`  
 
@@ -296,7 +338,8 @@ git commit -m "Your message"
 | `SECURITY_GATE_WORKSPACE` | `~/.cursor/mcp.json` → `security-gate.env` | Default workspace root for tools when Cursor’s open folder is not `REPO` |
 | `SECURITY_GATE_INTEL_WORKSPACE` | shell only | `npm run smoke:intel` picks which folder OSV/KEV refresh uses |
 | `SECURITY_GATE_LOCALE` | shell / `.env` | Onboarding language: `en` (default) or `es` — same effect as `--locale=es` in `npm run onboard` |
-| `SECURITY_GATE_WEBAPP_PORT` / `SECURITY_GATE_AGENT_PORT` | shell only | Fixed host ports when **not** using `npm run demo:up` |
+| `SEMGREP_STAGED_CONFIG` | shell only | Ruleset for `npm run scan:staged` (default `p/ci`; e.g. `p/owasp-top-ten` for a stricter pass) |
+| `SECURITY_GATE_WEBAPP_PORT` / `SECURITY_GATE_AGENT_PORT` | shell only | Fixed host ports when **not** using `npm run demo:webapp` / `demo:agent` (or raw `docker compose` without those scripts) |
 
 ---
 

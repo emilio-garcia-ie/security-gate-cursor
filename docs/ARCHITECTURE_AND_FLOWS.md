@@ -35,7 +35,7 @@ flowchart TB
 
 | Layer | What it is | Runs without API keys? |
 |-------|------------|---------------------------|
-| 1 | `.mdc` rules (code + manifests/lockfiles) + [`skills/security-gate/SKILL.md`](../skills/security-gate/SKILL.md) | Yes |
+| 1 | `.mdc` rules: **`rules/security.mdc`** (A01/A05/deserialization, injection, secrets, LLM edges) + **`rules/supply-chain.mdc`** (manifests/lockfiles) + [`skills/security-gate/SKILL.md`](../skills/security-gate/SKILL.md) | Yes |
 | 2 | Planning rule + optional **KEV/OSV** context | Yes for `layer2_brief` reading cache; `intel_refresh` needs outbound HTTPS, not vendor LLM keys |
 | 3 | MCP server: profile, intel, Semgrep wrapper, lab, Tier-2/3 wrappers | **Tier 1 tools:** yes. **Shannon / Crucible / DeepSec scans:** need LLM credentials when those actions run |
 
@@ -113,8 +113,8 @@ sequenceDiagram
 |------|---------------|-------------------------|--------------------------------------|
 | `handbrake_scan` | 3 | JSON: `dynamic_allowed`, `reasons[]` | None |
 | `project_profile` | 2–3 | JSON stack signals | None |
-| `intel_refresh` | 2 | JSON status + counts | `.security-gate/cache/kev.json`, `intel-meta.json`, `osv-samples.json` |
-| `layer2_brief` | 2 | Markdown brief | Reads cache only |
+| `intel_refresh` | 2 | JSON status + counts | `.security-gate/cache/kev.json`, `intel-meta.json` (includes `features.kev_osv_join_version`), `osv-samples.json` (per-package **`cvesFromOsv`** from OSV vuln list, capped) |
+| `layer2_brief` | 2 | Markdown brief (stack + KEV + **Act first** CVE overlap + OSV rows) | Reads cache only |
 | `semgrep_scan` | 3 | JSON + optional `scan_meta`, `elapsed_ms` | None by default |
 | `lab_bootstrap` | 3 | JSON install_plan / compose status | Docker volumes for lab stack |
 | `shannon_pentest` | 3 | JSON actions; pentest spawns Shannon | `<workspace>/.shannon/` after runs |

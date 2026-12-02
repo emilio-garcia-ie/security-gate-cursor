@@ -1,5 +1,11 @@
 # API Key Acquisition Guide (Multi-Provider)
 
+> **Historical vendor reference, not v0.4 activation guidance.** DeepSec,
+> Shannon, Crucible, and Docker-lab execution are disabled in the current
+> candidate pending pinned provenance, authorization integration, and real
+> validation. Do not acquire or configure a key based on the workflows below.
+> See [Current workflow](CURRENT_WORKFLOW.md) for supported behavior.
+
 All URLs and products change over time—**verify in your browser** if a link fails.
 
 **Canonical mapping (tool × provider × env var):** [`docs/LLM_AND_KEYS_MATRIX.md`](LLM_AND_KEYS_MATRIX.md).

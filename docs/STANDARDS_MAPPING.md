@@ -34,16 +34,16 @@ Use the tables below as a **starting point** for in-house mapping work, not as e
 
 | Category | What Security Gate contributes |
 |----------|-------------------------------|
-| **A01:2021 Broken Access Control** | Planning rule asks for trust boundaries + authorization tests; rules push “validate and authorize every request”. |
-| **A02:2021 Cryptographic Failures** | Layer 1 rule blocks logging of secrets/tokens and pushes safe defaults; planning rule asks for crypto-relevant residual risk. |
+| **A01:2021 Broken Access Control** | `rules/security.mdc` (access control: object-level authorization, CSRF for cookie-based sessions). Planning rule asks for trust boundaries + authorization tests. **`semgrep_scan`** with `p/owasp-top-ten` or `p/r2c-security-audit` helps catch common patterns after auth/API surface changes (not a substitute for design review). |
+| **A02:2021 Cryptographic Failures** | `rules/security.mdc` (**Cryptographic failures** section: algorithms, keys, RNG, platform APIs). Layer 1 also blocks logging secrets/tokens; planning rule asks for crypto-relevant residual risk. **`semgrep_scan`** with stricter community packs may surface some weak-crypto patterns where rules exist; this **does not** replace a dedicated algorithm review or TLS/HSM deployment audit. |
 | **A03:2021 Injection** | Layer 1 rule mandates parameterized queries and discourages `eval` / unsafe HTML rendering. `semgrep_scan` (bundled OSS wrapper) catches code-level patterns; `lab_bootstrap` `semgrep-lab` gives the same in a Docker sandbox. |
 | **A04:2021 Insecure Design** | Layer 2 planning rule (threat model + top-5 risks + tests) is exactly this category. |
-| **A05:2021 Security Misconfiguration** | `handbrake_scan` flags production-like environment misuse; planning rule asks for misconfig review. |
-| **A06:2021 Vulnerable and Outdated Components** | `intel_refresh` + `layer2_brief` surface OSV/CISA KEV signals for the workspace `package.json`. Lockfile-wide coverage is roadmap. |
-| **A07:2021 Identification and Authentication Failures** | Layer 1 rule on cookies, sessions, and least privilege; planning rule asks for auth/AuthN edges. |
-| **A08:2021 Software and Data Integrity Failures** | Rules push pinned dependencies, no random install scripts, no unsafe deserialization. |
+| **A05:2021 Security Misconfiguration** | `handbrake_scan` flags production-like environment misuse; `rules/security.mdc` (misconfiguration + **HTTP security headers, CSP, and CORS**). Planning rule asks for misconfig review. **`semgrep_scan`** can surface some misconfig patterns when paired with appropriate rule packs. |
+| **A06:2021 Vulnerable and Outdated Components** | `intel_refresh` + `layer2_brief` surface OSV/CISA KEV signals for the workspace `package.json`; **`layer2_brief`** also highlights **CVE overlap** between OSV results and the cached KEV catalog (*Act first*). Lockfile-wide coverage is roadmap. |
+| **A07:2021 Identification and Authentication Failures** | `rules/security.mdc` (cookies/sessions, **JWT and OAuth hygiene**); planning rule asks for auth/AuthN edges. |
+| **A08:2021 Software and Data Integrity Failures** | `supply-chain.mdc` (pinned deps, lockfiles, install scripts). `security.mdc` (unsafe deserialization on untrusted input). |
 | **A09:2021 Security Logging and Monitoring Failures** | Layer 1 rule mandates structured, secret-free security logs. Full SIEM/monitoring is out of scope. |
-| **A10:2021 Server-Side Request Forgery (SSRF)** | Planning rule asks for outbound-IO review; static rules can be added per-stack. |
+| **A10:2021 Server-Side Request Forgery (SSRF)** | `rules/security.mdc` (**Server-side request forgery**). `rules/security-planning.mdc` triggers planning when outbound HTTP URLs/hosts can be user-influenced. User-influenced **filesystem paths and ZIP extraction** are covered under **Path handling and unsafe archives** in the same Layer 1 rule (path traversal / **ZIP slip**). |
 
 ---
 
@@ -53,11 +53,11 @@ Use the tables below as a **starting point** for in-house mapping work, not as e
 |----------|-------------------------------|
 | **API1:2023 Broken Object Level Authorization** | Planning rule (authorization edges) + Layer 1 “treat IDs as untrusted”. |
 | **API2:2023 Broken Authentication** | Layer 1 rule on credentials and cookies; planning rule on AuthN. |
-| **API3:2023 Broken Object Property Level Authorization** | Planning rule (mass assignment / property exposure). |
-| **API4:2023 Unrestricted Resource Consumption** | Planning rule asks for abuse cases; rate limits / quotas remain implementation work. |
+| **API3:2023 Broken Object Property Level Authorization** | `rules/security.mdc` (**Object property exposure**). Planning rule (mass assignment / property exposure on APIs). |
+| **API4:2023 Unrestricted Resource Consumption** | `rules/security.mdc` (**Rate limiting and resource abuse**). Planning rule triggers on public or high-cost HTTP endpoints. |
 | **API5:2023 Broken Function Level Authorization** | Planning + Layer 1 “authorize every request”. |
 | **API6:2023 Unrestricted Access to Sensitive Business Flows** | Planning rule asks for sensitive flow review. |
-| **API7:2023 Server Side Request Forgery** | Same as A10:2021. |
+| **API7:2023 Server Side Request Forgery** | Same mitigations as **A10:2021** — `rules/security.mdc` (**Server-side request forgery**) + `rules/security-planning.mdc` for outbound HTTP. |
 | **API8:2023 Security Misconfiguration** | `handbrake_scan` + planning rule. |
 | **API9:2023 Improper Inventory Management** | Layer 1 rule on inventory; OSV data via `intel_refresh`. Full inventory hygiene is roadmap. |
 | **API10:2023 Unsafe Consumption of APIs** | Layer 1 rule (untrusted input) + planning rule on third-party trust. |
@@ -104,7 +104,7 @@ This is positioning, not a checklist conformance.
 | **A.8.16 Monitoring activities** | Session-hint hook output, MCP JSON responses can be captured to logs/tickets. |
 | **A.8.25 Secure development life cycle** | Layer 1 rules (`security.mdc`, `supply-chain.mdc`) + Layer 2 planning rule embed SDLC checks at the editor level. |
 | **A.8.26 Application security requirements** | `rules/security-planning.mdc` requires threat-model + risk list before risky edits. |
-| **A.8.28 Secure coding** | `rules/security.mdc` (injection, secrets, AuthN, logging) + `rules/supply-chain.mdc` (pinning, lockfiles, install-script hygiene, CI install commands). |
+| **A.8.28 Secure coding** | `rules/security.mdc` (injection, secrets, crypto, headers/CSP/CORS, JWT, SSRF, path/ZIP handling, API3 mass assignment, rate limits on public APIs, deserialization, logging) + `rules/supply-chain.mdc` (pinning, lockfiles, install-script hygiene, CI install commands). |
 | **A.8.29 Security testing** | Pre-flight `handbrake_scan`; `semgrep_scan` for code-level checks; `lab_bootstrap` for disposable Semgrep/Crucible runs. |
 | **A.8.31 Separation of environments** | `handbrake_scan` codifies the “no live tests in production-like envs” intent. |
 | **A.8.32 Change management** | MCP JSON outputs + brief markdowns become artefacts attached to PRs. |
@@ -120,7 +120,7 @@ For a full Annex A walkthrough you still need an internal control catalog + a pe
 2. **`handbrake_scan`** → JSON saved to a ticket (evidence for A.8.31 / A.5.x).
 3. **`project_profile`** → captures the stack signals (auditor-friendly context).
 4. **`intel_refresh`** → KEV/OSV cache files (evidence for A.8.8).
-5. **`layer2_brief`** → markdown brief; ask the agent to tag each risk with an OWASP / ISO reference where it adds clarity.
+5. **`layer2_brief`** → markdown brief (including **Act first** KEV∩OSV CVE overlap when cache allows); ask the agent to tag each risk with an OWASP / ISO reference where it adds clarity.
 6. Fixes are applied by the Cursor agent following the Layer 1 rules.
 7. Re-scan (`semgrep_scan` or `lab_bootstrap`'s `semgrep-lab`) → resolved / open list; the agent can produce a closing markdown report referencing this mapping.
 

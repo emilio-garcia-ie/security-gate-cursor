@@ -12,7 +12,7 @@ A **Cursor plugin** bundle: **rules** (secure coding + dependency manifests), a 
 
 ## What are the “three layers”?
 
-1. **Layer 1 — Rules:** `.mdc` files nudge the agent toward safer patterns before code is written (including **`rules/supply-chain.mdc`** when you touch manifests or lockfiles).  
+1. **Layer 1 — Rules:** `.mdc` files under `rules/` nudge the agent before code is written. **`rules/security.mdc`** includes guidance aligned with **OWASP A01** (access control), **A05** (misconfiguration), **unsafe deserialization**, injection, secrets, and LLM/agent edges; **`rules/supply-chain.mdc`** applies when you touch manifests or lockfiles.  
 2. **Layer 2 — Planning:** a planning rule asks for risks **grounded** in project signals and (when refreshed) **KEV/OSV** cache.  
 3. **Layer 3 — Orchestration:** MCP tools run Semgrep, refresh intel, bootstrap a lab, or call Shannon/DeepSec — with **`handbrake_scan`** gating the dangerous paths.
 
@@ -56,6 +56,19 @@ Often **yes** for wiring experiments:
 - `intel_refresh` writes under **`.security-gate/cache/`**.  
 - Shannon / DeepSec write under **`.shannon/`** and **`.deepsec/`** respectively (see [ARCHITECTURE_AND_FLOWS.md](ARCHITECTURE_AND_FLOWS.md)).  
 - **`npm run report:export`** writes a markdown report under **`.security-gate/reports/`**.
+
+---
+
+## What does `layer2_brief` “Act first” mean?
+
+After **`intel_refresh`**, the brief includes a section **Act first: npm dependencies overlapping CISA KEV (CVE match)**. It lists npm packages (from the OSV subset queried from `package.json`) whose OSV-returned **CVE identifiers** also appear in the **cached CISA Known Exploited Vulnerabilities** catalog — a **string overlap** on CVE ids only. It does **not** prove exploitability in your app, vendor/product alignment, or full dependency-graph coverage. Limits: `maxPackages` on `intel_refresh`, a per-package cap on how many OSV vulnerabilities are scanned for CVE aliases, and npm-only queries (no lockfile-wide SCA here).
+
+---
+
+## What do rules cover — and what they are *not*?
+
+- **Covered (guidance, not certification):** Layer 1 `.mdc` rules steer the model toward safer defaults (see **`rules/security.mdc`** for access control, misconfiguration, deserialization, injection, etc.). They **do not** replace a human security review, a full crypto algorithm audit, automated production header scanning, cloud IAM posture tools, or fuzzing.
+- **Still complementary:** `semgrep_scan`, `intel_refresh` / OSV, optional host tools (`npm run scan:staged`, **`npm run audit:deps`**), and Tier 2/3 MCP tools add **automation** where rules only set intent.
 
 ---
 

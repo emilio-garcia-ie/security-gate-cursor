@@ -1,5 +1,10 @@
 # Security Gate — Free vs paid LLM options (honest matrix)
 
+> **Historical vendor reference, not v0.4 activation guidance.** The current
+> candidate does not execute Crucible, Shannon, DeepSec, or LlamaFirewall.
+> Their vendor, network, model, and key details below must not be read as
+> supported integration instructions. See [Current workflow](CURRENT_WORKFLOW.md).
+
 Security Gate's **core flow** (Layer 1 rules, `handbrake_scan`, `project_profile`, `intel_refresh`, `layer2_brief`, `lab_bootstrap`'s `semgrep-lab`, **`semgrep_scan`**, `llamafirewall_advisor`) does **not** consume LLM tokens — it runs against public feeds (CISA KEV, OSV), local code, and Semgrep Community Edition rules. **No key is needed for that path.**
 
 Tokens enter the picture only when you escalate to:

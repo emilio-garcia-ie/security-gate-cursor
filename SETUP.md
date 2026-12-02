@@ -1,5 +1,7 @@
 # Setup Checklist — Security Gate
 
+**For the v0.4 development candidate, use [Current workflow](docs/CURRENT_WORKFLOW.md).** It covers locked installation, the bundled CLI, engine-backed doctor and transactional setup. The historical checklist below describes older behavior; it is not the current quickstart or a verified OS-support claim. In particular, onboarding no longer installs dependencies or creates links, and a passing smoke test does not establish real-engine or Cursor readiness.
+
 This file has two audiences:
 
 - **You (the author)** — to run, test, and demo the plugin locally.
@@ -7,7 +9,7 @@ This file has two audiences:
 
 > **TL;DR**: the plugin is **not self-installing**. The user must symlink (or copy) the plugin folder into Cursor's local plugins directory, reload Cursor, enable it in settings, and run `npm install` inside `mcp-server/`. After that, rules, hooks, and MCP tools work automatically.
 
-**First win (after Part A, steps 1–3):** `cd mcp-server && npm install && npm run smoke:all` — if that passes, Node + MCP code are healthy before you touch Cursor UI. From the repo root you can also run **`npm run onboard`** (or `npm run onboard -- --dry-run`) for a guided install + symlink path; see **`docs/LLM_AND_KEYS_MATRIX.md`** for tool × credential mapping.
+**First win (after Part A, steps 1–3):** `cd mcp-server && npm install && npm run smoke:all` — if that passes, Node + MCP code are healthy before you touch Cursor UI. From the repo root you can also run **`npm run onboard`** (or `npm run onboard -- --dry-run`) for a guided install + symlink path; see **`docs/LLM_AND_KEYS_MATRIX.md`** for tool × credential mapping. **Before a live or recorded demo:** see **`docs/VIBECODER_QUICKSTART.md`** → **Pre-demo checklist** (and **`docs/DEMO_INSTALL_AND_RUNBOOK.md`** for the route map).
 
 **Supported OS:** **macOS**, **Windows 10/11**, and **Linux** — Node for MCP/hooks, Git for demo clones, and Docker Desktop (macOS/Windows) or Docker Engine + Compose v2 (Linux). The MCP tool **`lab_bootstrap`** returns install hints keyed as `darwin`, `windows`, or `linux`.
 
@@ -133,10 +135,10 @@ From the **repo root**:
 
 ```bash
 npm run clone-demo-targets
-npm run demo:up
+npm run demo:webapp
 ```
 
-`demo:up` picks **two free TCP ports** on your machine, starts **both** demo containers, and prints **`http://127.0.0.1:…`** URLs (no manual port configuration). Stop with `npm run demo:down`. For fixed ports instead, see root `docker-compose.yml` header comments.
+`npm run demo:webapp` (and the backward-compatible alias **`npm run demo:up`**) starts **one** demo — **webapp-target** — on a **free** host port and prints a **`http://127.0.0.1:…`** URL. For the **agent** demo, run **`npm run demo:agent`** separately. Stop one service with `npm run demo:down -- webapp` or `npm run demo:down -- agent`; stop everything with `npm run demo:down`. For fixed ports instead, see root `docker-compose.yml` header comments.
 
 ```bash
 docker compose up -d webapp-target
@@ -153,7 +155,7 @@ docker compose up -d agent-target
 > git clone https://github.com/ReversecLabs/damn-vulnerable-llm-agent demo/damn-vulnerable-llm-agent
 > ```
 
-- Web app / agent URLs: printed by **`npm run demo:up`** (dynamic ports). With raw `docker compose` only: defaults `http://localhost:23000` and `http://localhost:18501` unless you set `SECURITY_GATE_WEBAPP_PORT` / `SECURITY_GATE_AGENT_PORT`.
+- Web app URL: printed by **`npm run demo:webapp`** or **`npm run demo:up`** (dynamic port). Agent URL: printed by **`npm run demo:agent`**. With raw `docker compose` only: defaults `http://localhost:23000` (webapp) and `http://localhost:18501` (agent) unless you set `SECURITY_GATE_WEBAPP_PORT` / `SECURITY_GATE_AGENT_PORT`.
 
 Tear down when done:
 
@@ -206,7 +208,7 @@ Here is a concise checklist you can share with users:
    cd mcp-server && npm install && cd ..
    ```
 
-   Optional: the root `package.json` only defines **`npm run clone-demo-targets`** for cross-platform demo setup (no extra install beyond Node).
+   Optional: the root `package.json` defines **`npm run clone-demo-targets`**, **`npm run onboard`**, **`npm run scan:staged`**, and related demo/report scripts (cross-platform where noted; `scan:staged` needs host `semgrep`).
 
 4. **Create the local plugins directory** (if it doesn't already exist):
 
@@ -254,8 +256,8 @@ Here is a concise checklist you can share with users:
 | **Session hint hook** | Fires once per new session with a short tip. |
 | **`handbrake_scan`** | Scans merged env vars (process + `.env*` files) — no config needed. |
 | **`project_profile`** | Reads `package.json`, `requirements.txt`, `pyproject.toml`, `go.mod`, `Gemfile` in the workspace root. |
-| **`intel_refresh`** | Downloads CISA KEV JSON and queries OSV for up to **`maxPackages`** npm names from **`package.json`** (default 8). Writes `kev.json`, `intel-meta.json`, `osv-samples.json` under `.security-gate/cache/`. |
-| **`layer2_brief`** | Markdown brief: project profile + **KEV** summary (cached catalog) + **OSV** rows. MVP does **not** auto-join KEV to each OSV package. |
+| **`intel_refresh`** | Downloads CISA KEV JSON and queries OSV for up to **`maxPackages`** npm names from **`package.json`** (default 8). Writes `kev.json`, `intel-meta.json`, `osv-samples.json` under `.security-gate/cache/`. Each OSV row includes **`cvesFromOsv`** (CVE ids from up to 50 OSV vuln objects per package) for downstream KEV overlap. |
+| **`layer2_brief`** | Markdown brief: project profile + **KEV** summary + **Act first** (CVE id overlap between cached OSV rows and KEV — heuristic only) + **OSV** rows. Not full lockfile SCA or vendor-level correlation. |
 | **`lab_bootstrap`** | Probes Docker/Python, prints an **install plan** when missing, and can `docker compose` the **scanner lab** (`docker-compose.lab.yml`). |
 | **`deepsec_review`** | Host wrapper for **Vercel Labs DeepSec** (Tier-3 deep review). Detects Node 22+, pnpm, `.deepsec/` scaffold, and credentials (`AI_GATEWAY_API_KEY` / `VERCEL_OIDC_TOKEN` / `ANTHROPIC_AUTH_TOKEN`). Actions: `status` / `install_plan` / `init` / `scan` (default `limit=50`) / `report`. Never auto-runs `scan`. |
 | **`shannon_pentest`** | Host wrapper for **KeygraphHQ Shannon** (Tier-2 dynamic web/API pentest). Detects Docker, Node 18+, Anthropic-compatible credentials, and classifies the `target_url` as disposable-or-not. Actions: `status` / `install_plan` / `setup` / `pentest` (gated, supports `dryRun`) / `report`. Refuses production-looking hostnames and missing credentials. |
@@ -310,6 +312,8 @@ The MCP server also prints a **one-line stderr probe** on startup (`docker:ok|mi
 | Command | Purpose |
 |---------|---------|
 | `npm run clone-demo-targets` | Clone vulnerable demos into `demo/` (macOS / Windows / Linux; requires `git` on `PATH`) |
+| `npm run scan:staged` | Semgrep on **git-staged** files only (`git` + host `semgrep` on `PATH`; optional `SEMGREP_STAGED_CONFIG`, default `p/ci`) |
+| `npm run audit:deps` | Best-effort **`npm audit` / `pip-audit` / `cargo audit`** when manifests and tools exist; writes `.security-gate/reports/audit-deps-latest.json`. If the root has **`package.json`** but no root lockfile, **`npm audit`** may still run against **`mcp-server/`** when that folder has its own lockfile — no manual `cd` required. |
 | `./scripts/clone-demo-targets.sh` | Same as above, Bash only (macOS / Linux or Git Bash on Windows) |
 | `docker compose up -d webapp-target` | Start vulnerable web app for demo |
 | `docker compose up -d agent-target` | Start vulnerable agent for demo |
@@ -330,3 +334,4 @@ The MCP server also prints a **one-line stderr probe** on startup (`docker:ok|mi
 | [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md) | MCP missing, wrong workspace, hooks, smoke failures, Docker lab. |
 | [`README.md`](README.md) | Overview, decision flow, MCP tool table. |
 | [`docs/API_KEY_ACQUISITION.md`](docs/API_KEY_ACQUISITION.md) | Which tools need keys vs public feeds. |
+| [`docs/PRE_COMMIT_TEMPLATE.md`](docs/PRE_COMMIT_TEMPLATE.md) | Optional **git hook** template: `scan:staged` + `audit:deps` before commit. |

@@ -1,0 +1,82 @@
+ M .cursor-plugin/plugin.json
+ M .gitignore
+ M README.md
+ M SETUP.md
+ M docker-compose.lab.yml
+ M docs/API_KEY_ACQUISITION.md
+ M docs/ARCHITECTURE_AND_FLOWS.md
+ M docs/CONFIGURATION_MAP.md
+ M docs/FAQ.md
+ M docs/FREE_VS_PAID_LLM.md
+ M docs/ROADMAP.md
+ M docs/STANDARDS_MAPPING.md
+ M docs/TECHNICAL_DEEP_DIVE.md
+ M docs/TROUBLESHOOTING.md
+ M docs/VIBECODER_QUICKSTART.md
+ M docs/_private/README.md
+ M hooks/hooks.json
+ M hooks/session-hint.mjs
+ M mcp-server/index.mjs
+ M mcp-server/lib/deepsec.mjs
+ M mcp-server/lib/handbrake.mjs
+ M mcp-server/lib/lab-bootstrap.mjs
+ M mcp-server/lib/llamafirewall-advisor.mjs
+ M mcp-server/lib/semgrep-scan.mjs
+ M mcp-server/lib/shannon.mjs
+ M mcp-server/package.json
+ M mcp-server/scripts/smoke-aux.mjs
+ M mcp-server/scripts/smoke-deepsec.mjs
+ M mcp-server/scripts/smoke-external.mjs
+ M mcp-server/scripts/smoke-intel-layer2.mjs
+ M mcp-server/scripts/smoke-onboard.mjs
+ M mcp-server/scripts/smoke-prod.mjs
+ M mcp-server/scripts/smoke-report.mjs
+ M mcp-server/scripts/smoke-semgrep.mjs
+ M mcp-server/scripts/smoke.mjs
+ M package.json
+ M rules/onboarding-and-keys.mdc
+ M rules/security-planning.mdc
+ M rules/supply-chain.mdc
+ M scripts/benchmark-demo.mjs
+ M scripts/clone-demo-targets.mjs
+ M scripts/demo-down.mjs
+ M scripts/demo-up.mjs
+ M scripts/export-final-report.mjs
+ M scripts/onboard.mjs
+ M skills/security-gate/SKILL.md
+?? .cursor/
+?? .github/
+?? commands/
+?? docs/CURRENT_WORKFLOW.md
+?? docs/DEMO_INSTALL_AND_RUNBOOK.md
+?? docs/PRE_COMMIT_TEMPLATE.md
+?? docs/refactor/
+?? mcp-server/lib/executor-transport.mjs
+?? mcp-server/lib/intelligence-tools.mjs
+?? mcp-server/lib/kev-osv-join.mjs
+?? mcp-server/lib/legacy-contract.mjs
+?? mcp-server/lib/managed-jobs.mjs
+?? mcp-server/lib/result-contract.mjs
+?? mcp-server/lib/workspace-authority.mjs
+?? mcp-server/scripts/run-contract-smoke.mjs
+?? mcp-server/test/
+?? mcp.json
+?? package-lock.json
+?? packages/
+?? scripts/audit-deps.mjs
+?? scripts/build.mjs
+?? scripts/coverage-policy.mjs
+?? scripts/lib/
+?? scripts/lint.mjs
+?? scripts/process-policy.mjs
+?? scripts/release-evidence.mjs
+?? scripts/scan-staged.mjs
+?? scripts/test.mjs
+?? scripts/typecheck.mjs
+?? scripts/verify-bundle.mjs
+?? scripts/verify-install.mjs
+?? scripts/verify-reproducible.mjs
+?? skills-lock.json
+?? tsconfig.core.json
+?? tsconfig.runtime.json
+?? types/

@@ -1,5 +1,7 @@
 # Security Gate — Technical Deep Dive (English)
 
+> Mixed historical reference. The workspace-authority section below reflects v0.4; many later tier, Docker, dependency-intelligence, and vendor descriptions predate the current implementation. Use [Current workflow](CURRENT_WORKFLOW.md) for current behavior and release claims.
+
 ## Related documentation
 
 - [`ARCHITECTURE_AND_FLOWS.md`](ARCHITECTURE_AND_FLOWS.md) — diagrams, tier flows, outputs by MCP tool  
@@ -14,7 +16,7 @@ The MCP server and smoke harness are **Node-only** and use `path.join` / `path.r
 
 This plugin intentionally combines:
 
-- **Rules** in `rules/`: `security.mdc` (secure coding defaults), `supply-chain.mdc` (manifests and lockfiles), `security-planning.mdc` (evidence-grounded planning), `onboarding-and-keys.mdc` (onboarding + locale hints)
+- **Rules** in `rules/`: `security.mdc` (secure coding defaults: access control, misconfiguration, unsafe deserialization, injection, secrets, LLM/agent edges), `supply-chain.mdc` (manifests and lockfiles), `security-planning.mdc` (evidence-grounded planning), `onboarding-and-keys.mdc` (onboarding + locale hints)
 - **Skills** in `skills/` (operational guidance for agents)
 - **Hooks** in `hooks/` (lightweight session hints)
 - **MCP** in `mcp-server/` (Layer 3 orchestration primitives)
@@ -25,11 +27,7 @@ Cursor’s plugin model is naturally **hybrid**: distribution is unified, while 
 
 The MCP server uses **stdio** transport (`@modelcontextprotocol/sdk`).
 
-Workspace resolution order:
-
-1. Tool argument `workspaceRoot` (if provided)
-2. Environment variable `SECURITY_GATE_WORKSPACE`
-3. `process.cwd()` (typically the opened workspace root in Cursor)
+Workspace authority is supplied by the host at process start through `SECURITY_GATE_WORKSPACE`. The packaged MCP configuration uses Cursor's `${workspaceFolder}` interpolation. The server canonicalizes this absolute directory once; an optional `workspaceRoot` tool argument is accepted only when it resolves to the same directory (including a symlink alias). It never falls back to `process.cwd()` or a caller-selected repository. Missing or invalid host authority leaves read-only status available but makes workspace operations fail explicitly.
 
 ## Production safety handbrake (implementation notes)
 
@@ -54,8 +52,8 @@ Design goals:
 `intel_refresh` currently:
 
 - Downloads **CISA KEV** JSON (full catalog). On success, writes `kev.json` under `.security-gate/cache/`; on failure, leaves any prior snapshot untouched and records `kev_error` in `intel-meta.json` plus the tool JSON response.
-- Runs **OSV** queries for the first **N** npm package names from merged **`package.json`** `dependencies` / `devDependencies` only (**N** = `maxPackages`, default **8**, cap **50**). Results are written to `osv-samples.json`. Lockfiles and non-npm ecosystems are out of scope for this MVP build.
-- Writes **`intel-meta.json`** (`updated_at`, `workspaceRoot`, `sources`, `kev_error`, optional note).
+- Runs **OSV** queries for the first **N** npm package names from merged **`package.json`** `dependencies` / `devDependencies` only (**N** = `maxPackages`, default **8**, cap **50**). Results are written to `osv-samples.json` (each row includes **`cvesFromOsv`**: CVE ids extracted from up to **50** OSV vulnerability objects per package, plus the first **3** raw vuln objects as `sample`). Lockfiles and non-npm ecosystems are out of scope for this MVP build.
+- Writes **`intel-meta.json`** (`updated_at`, `workspaceRoot`, `sources`, `kev_error`, optional note, and **`features.kev_osv_join_version`** for cache format tracing).
 
 ### `layer2_brief` (MVP)
 
@@ -63,9 +61,10 @@ Reads the same cache directory plus **`project_profile`**, and returns markdown 
 
 - Detected stack signals and suggested dynamic engine label.
 - **CISA KEV** subsection (catalog version, date, entry count, sample CVE IDs from the feed head, path to `kev.json`, and guidance when cache or last refresh failed).
+- **Act first** subsection: **CVE id overlap** between `cvesFromOsv` on each cached OSV row and CVE ids in the cached KEV catalog (heuristic only; not vendor/product alignment or exploitability proof).
 - **OSV** subsection (subset rows from `osv-samples.json`).
 
-**Important:** the brief does **not** correlate KEV entries with individual OSV package rows automatically; planners use both sources side by side.
+**Limits:** overlap uses only CVE strings returned by OSV for the queried package versions; it does not prove reachability in your build graph. Older `osv-samples.json` files without `cvesFromOsv` yield an empty overlap until the next `intel_refresh`.
 
 ### NVD (recommended extension)
 

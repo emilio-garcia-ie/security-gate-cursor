@@ -1,17 +1,69 @@
 # Security Gate (Cursor Plugin)
 
-Security Gate is an **open-source Cursor plugin** for safer development: **rules** before code, **evidence-grounded planning**, and an **MCP server** that coordinates Semgrep, intel feeds, optional labs, and Tier-2/3 tools — with a **production handbrake** so dynamic testing is never encouraged against production-like environments.
+Security Gate checks selected code locally, explains findings and missing coverage, and rechecks a reviewed fix. Its Cursor plugin provides commands and guidance; its local MCP server runs the checks.
+
+**v0.4 is a development candidate, not an approved release. Start with [the current workflow and privacy guide](docs/CURRENT_WORKFLOW.md).** Optional vendor/lab execution remains disabled. The legacy reference material below has not yet been fully reconciled; do not use it to infer current installation steps, host support, readiness or authorization.
 
 ### Where to read next
 
 | Goal | Document |
 |------|------------|
-| **Diagrams, flows, outputs per tool** | **[docs/ARCHITECTURE_AND_FLOWS.md](docs/ARCHITECTURE_AND_FLOWS.md)** |
-| **Short Q&A** (what / why / keys) | **[docs/FAQ.md](docs/FAQ.md)** |
-| **Install + smoke tests** | **[SETUP.md](SETUP.md)** |
-| **Breakages** (MCP, Docker, ports) | **[docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)** |
-| **Env var matrix** | **[docs/LLM_AND_KEYS_MATRIX.md](docs/LLM_AND_KEYS_MATRIX.md)** |
-| **Free vs paid LLM paths** | **[docs/FREE_VS_PAID_LLM.md](docs/FREE_VS_PAID_LLM.md)** |
+| **Current build, privacy, and limits** | **[docs/CURRENT_WORKFLOW.md](docs/CURRENT_WORKFLOW.md)** |
+| **Build and artifact verification** | `npm run check && npm run build && npm run verify:artifact` |
+| **Troubleshooting the current artifact** | **[docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)** |
+| **Historical material** | The remainder of this file and older tier/vendor/demo documents are not current instructions. |
+
+## Current quickstart
+
+Security Gate is a Cursor plugin for commands and guidance plus a local MCP server for checks. Its supported workflow is:
+
+```text
+check my changes → understand findings and coverage → review a fix → recheck
+```
+
+From a trusted source checkout on Node 22 or 24:
+
+```sh
+npm ci --ignore-scripts --no-audit --no-fund
+npm run build
+node dist/cli/index.mjs doctor --artifact dist/cursor --json
+```
+
+Doctor verifies the packaged MCP server and local safe/vulnerable Semgrep fixtures. It never installs an engine; `installed_not_ready` is an honest non-success outcome. Preview installation only into an existing, explicitly chosen plugin-parent directory:
+
+```sh
+node dist/cli/index.mjs setup --host cursor --artifact dist/cursor --install-root /absolute/path/to/plugin-parent --dry-run --json
+```
+
+The packaged MCP configuration launches from `${PLUGIN_ROOT}` and supplies Cursor's `${workspaceFolder}` as `SECURITY_GATE_WORKSPACE`. That configured host root is the server's only workspace authority. An optional `workspaceRoot` argument may only be an absolute path resolving to that same directory; it cannot select another application. Without host workspace authority, workspace tools fail explicitly rather than scanning the plugin directory or server current directory.
+
+`completed/pass` means a complete covered zero-finding run, not a security guarantee. `partial`, `failed`, `blocked`, `cancelled`, and `not_run` are inconclusive even with zero findings. Default checks are local and offline; dependency intelligence requires explicit network consent. No automatic fixes, staging, upgrades, suppression, Docker pulls, package installation, external-AI request, or dynamic action occurs. Advanced vendor and lab actions remain disabled in this candidate.
+
+Run `npm run check`, `npm run test:coverage`, `npm run build`, `npm run verify:artifact`, and `npm run verify:reproducible` for local verification. Re-run a live `npm audit --json` immediately before release. These checks do not establish host support or release approval. See [Current workflow](docs/CURRENT_WORKFLOW.md) for result semantics, privacy, readiness, and current release gaps.
+
+## Historical reference — superseded by the current workflow
+
+The sections below are retained as repository history. They contain legacy tier, Docker, setup, path, and vendor guidance that must not be used as an implementation or installation instruction for v0.4.
+
+## Who this is for
+
+Teams and solo developers who use **Cursor** and want **layered guardrails**: editor rules, evidence-aware planning, and optional MCP-backed checks (Semgrep, intel feeds, lab scanners) with an explicit **production handbrake** before anything suggests live exploitation.
+
+**Not aimed at:** teams that need a managed AppSec platform with centralized policy enforcement, or users who expect Security Gate to replace SOC tooling, cloud IAM review, or formal certification against ISO/SOC2 without your own mapping work.
+
+## What this covers / what it does not
+
+**Covers**
+
+- Cursor **rules** (`.mdc`), **hooks**, and a bundled **MCP server** (`mcp-server/index.mjs`) that wraps Tier-1 static paths and optional Tier-2/3 tools behind `handbrake_scan` and install plans.
+- Honest **scope** for intel (`intel_refresh` / `layer2_brief` — npm `package.json` + public KEV/OSV in the shipped MVP, not full multi-ecosystem SCA).
+- **SETUP**, troubleshooting, and configuration maps linked from this README.
+
+**Does not cover (by design)**
+
+- **Guaranteed** absence of vulnerabilities, reachability proofs for every CVE, or compliance sign-off — see [`docs/STANDARDS_MAPPING.md`](docs/STANDARDS_MAPPING.md) for qualitative mapping only.
+- Installing **Docker**, **Node**, paid vendor products, or LLM keys for you; the MCP returns **`install_plan`** JSON when prerequisites are missing.
+- Replacing **Semgrep AppSec Platform** or the deprecated standalone `ghcr.io/semgrep/mcp` server; this repo ships **`semgrep_scan`** for OSS CE + Docker fallback instead.
 
 ---
 
@@ -105,6 +157,8 @@ flowchart LR
 
 > **Semgrep:** do **not** wire the separate `semgrep mcp` MCP entry — it requires Semgrep’s **Pro Engine** (paid). This repo ships **`semgrep_scan`** (OSS CE + Docker fallback). More: [docs/ARCHITECTURE_AND_FLOWS.md#visual-assets-policy](docs/ARCHITECTURE_AND_FLOWS.md#visual-assets-policy) and [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
+**Tier 1 — two-pass Semgrep (recommended):** run **`semgrep_scan`** with default **`p/ci`** on routine edits; when the change touches **authentication, authorization, public routes, file uploads, parsers, deserialization, cryptography, security headers (CSP/CORS), JWT/OAuth**, or **external integrations**, run a **second** `scan_path` with **`p/owasp-top-ten`** or **`p/r2c-security-audit`** (pick the pack that matches your stack). For registry-specific secret rules available in your Semgrep version, check `semgrep scan --help` and the Semgrep rule registry before relying on a pack name. From the repo root, **`npm run scan:staged`** runs Semgrep on **git-staged** files only (host `semgrep` on `PATH`; override ruleset with **`SEMGREP_STAGED_CONFIG`**). For **dependency advisories**, run **`npm run audit:deps`**. Details: [docs/CONFIGURATION_MAP.md](docs/CONFIGURATION_MAP.md) §3.5.
+
 Host installs of Docker / Node 22 / pnpm / Python remain your responsibility; MCP tools return **install_plan** JSON when prerequisites are missing.
 
 ---
@@ -122,6 +176,8 @@ flowchart TB
 
 **Mandatory ordering:** always run **`handbrake_scan`** before live exploit testing or autonomous red teaming.
 
+Layer 1 **`rules/security.mdc`** encodes OWASP-oriented **guidance** (access control, misconfiguration, deserialization, cryptography, headers/CSP/CORS, JWT hygiene, and more); it **does not** replace production header scanners, full crypto audits, or cloud IAM reviews — combine with **`semgrep_scan`**, **`npm run scan:staged`**, **`npm run audit:deps`**, and optional Tier 2/3 tools. See **[`docs/FAQ.md`](docs/FAQ.md)** (“What do rules cover”).
+
 ---
 
 ## Supported platforms
@@ -134,6 +190,8 @@ Security Gate is intended to work on **macOS**, **Windows 10/11**, and **Linux**
 - **Demo clones**: use **`npm run clone-demo-targets`** at the repo root (cross-platform) or `./scripts/clone-demo-targets.sh` on macOS/Linux with Bash.
 
 ## Quick start (developers)
+
+The runnable **MCP server** lives under **`mcp-server/`** (`index.mjs`). Root **`package.json`** only wires cross-platform helper scripts (`onboard`, demos, reports, staged Semgrep, dependency audit).
 
 1. Install Node.js **18.18+**. For detailed guidance, MCP workspace pitfalls, and smoke tests see **[`SETUP.md`](SETUP.md)**; for problems see **[`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md)**.
 2. **Recommended:** from the repo root run **`npm run onboard`** (add `--dry-run` to preview). It installs MCP deps, attempts the local plugin symlink, and prints next steps. Spanish CLI copy: `npm run onboard -- --locale=es`.
@@ -175,7 +233,7 @@ Local plugins directory (all OS): `~/.cursor/plugins/local/` on macOS/Linux, `%U
 - This repo’s `.cursor-plugin/plugin.json` includes an `mcpServers.security-gate` entry using `"${workspaceFolder}/mcp-server/index.mjs"`.
 - If your Cursor build does not expand `${workspaceFolder}` for plugins, merge `examples/mcp.snippet.json` into your project’s MCP config and use **absolute paths**. See **`docs/TROUBLESHOOTING.md`** if tools are missing when you open another repo.
 
-**Optional CLI:** **`npm run report:export`** writes `.security-gate/reports/FINAL_SECURITY_REPORT_*.md` (handbrake + optional Semgrep + intel cache). **`npm run benchmark:demo`** compares raw Semgrep vs the bundled wrapper when a Semgrep engine is available.
+**Optional CLI:** **`npm run report:export`** writes `.security-gate/reports/FINAL_SECURITY_REPORT_*.md` (handbrake + optional Semgrep + intel cache). **`npm run benchmark:demo`** compares raw Semgrep vs the bundled wrapper when a Semgrep engine is available. **`npm run scan:staged`** runs Semgrep on **staged** files before commit (requires `git` + host `semgrep` on `PATH`). **`npm run audit:deps`** runs best-effort **`npm audit` / `pip-audit` / `cargo audit`** and writes **`audit-deps-latest.json`**. See [docs/CONFIGURATION_MAP.md](docs/CONFIGURATION_MAP.md) §3.5.
 
 ## Demo targets (Docker “digital cage”)
 
@@ -246,8 +304,8 @@ Per-tool **outputs and on-disk paths** are summarized in [`docs/ARCHITECTURE_AND
 |------|---------|
 | `handbrake_scan` | Detect production-like environment signals from **process env + workspace `.env*` files**. Blocks dynamic testing recommendations when triggered. |
 | `project_profile` | Coarse stack detection (npm `package.json`, Python manifests, etc.). |
-| `intel_refresh` | Downloads **CISA KEV** JSON and runs **OSV** queries for up to **`maxPackages`** npm names from the workspace **`package.json`** merged `dependencies` / `devDependencies` (default **8**, max **50**; **not** lockfile / PyPI / other ecosystems in MVP). Writes `.security-gate/cache/` (`kev.json`, `intel-meta.json`, `osv-samples.json`). |
-| `layer2_brief` | Markdown brief for Layer 2: **stack profile** + **shallow CISA KEV** summary (from `kev.json` / `intel-meta.json`, including `kev_error` when refresh failed) + **OSV rows** (from `osv-samples.json`). **MVP:** KEV is **not** auto-joined row-by-row with OSV results. |
+| `intel_refresh` | Downloads **CISA KEV** JSON and runs **OSV** queries for up to **`maxPackages`** npm names from the workspace **`package.json`** merged `dependencies` / `devDependencies` (default **8**, max **50**; **not** lockfile / PyPI / other ecosystems in MVP). Writes `.security-gate/cache/` (`kev.json`, `intel-meta.json`, `osv-samples.json`). Each OSV row includes **`cvesFromOsv`** (CVE ids extracted from up to **50** OSV vuln objects per package) for KEV overlap. |
+| `layer2_brief` | Markdown brief for Layer 2: **stack profile** + **shallow CISA KEV** summary (from `kev.json` / `intel-meta.json`, including `kev_error` when refresh failed) + **Act first** (CVE id overlap between OSV-derived CVEs and KEV) + **OSV rows** (from `osv-samples.json`). Overlap is **heuristic** (CVE string match), not vendor correlation or reachability proof. |
 | `lab_bootstrap` | Detects **Docker** / **Python**, returns an OS-specific **install plan** when missing, and can **`docker compose`** an isolated **Semgrep + Crucible** lab (`docker-compose.lab.yml`) that bind-mounts your workspace. See `SETUP.md` (Scanner lab). |
 | `semgrep_scan` | Bundled **OSS Semgrep wrapper** (Community Edition). Actions: `status`, `scan_path`, `scan_text`. Resolves the engine in order: host `semgrep` binary → Docker fallback `semgrep/semgrep:latest`. Default ruleset `p/ci`. Bundled because Semgrep's official `semgrep mcp` subcommand requires the **Pro Engine** (paid) and the standalone `ghcr.io/semgrep/mcp` server was deprecated in v0.9.0 (only returns a `deprecation_notice` tool). Satisfies the workspace `semgrep_scan` rule out of the box. |
 | `deepsec_review` | Host-based wrapper for **DeepSec** (Vercel Labs, Tier-3 deep review). Actions: `status`, `install_plan`, `init`, `scan`, `report`. Requires **Node 22+**, **pnpm**, and one credential (`AI_GATEWAY_API_KEY` / `VERCEL_OIDC_TOKEN` / `ANTHROPIC_AUTH_TOKEN`). Never auto-runs scans; default `--limit` is **50** for calibration. |
@@ -323,6 +381,7 @@ This is **evidence support**, not certification or conformance. Use it as a star
 
 ## Documentation map
 
+- **Live demo — install + demos (cross-linked hub):** [`docs/DEMO_INSTALL_AND_RUNBOOK.md`](docs/DEMO_INSTALL_AND_RUNBOOK.md)
 - **Architecture, diagrams, outputs:** [`docs/ARCHITECTURE_AND_FLOWS.md`](docs/ARCHITECTURE_AND_FLOWS.md)
 - **Conceptual FAQ:** [`docs/FAQ.md`](docs/FAQ.md)
 - **Optional first-party images:** [`docs/assets/README.md`](docs/assets/README.md)

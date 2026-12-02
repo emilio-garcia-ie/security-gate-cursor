@@ -1,6 +1,8 @@
 # Security Gate — Vibecoder Quickstart (English)
 
-**Big picture (diagrams + flows):** start with [`ARCHITECTURE_AND_FLOWS.md`](ARCHITECTURE_AND_FLOWS.md); quick questions → [`FAQ.md`](FAQ.md).
+> Historical quickstart. For v0.4 use [Current workflow](CURRENT_WORKFLOW.md). The instructions below predate the packaged artifact, exact scope workflow, trusted host workspace boundary, offline Semgrep default, and disabled advanced actions; they are retained only as repository history.
+
+**Big picture (diagrams + flows):** start with [`ARCHITECTURE_AND_FLOWS.md`](ARCHITECTURE_AND_FLOWS.md); quick questions → [`FAQ.md`](FAQ.md). **Install + demos in one place (route map):** [`DEMO_INSTALL_AND_RUNBOOK.md`](DEMO_INSTALL_AND_RUNBOOK.md).
 
 This path is for builders who want **simple steps** and **plain language**. It works on **macOS**, **Windows**, and **Linux** — install steps differ slightly; see `SETUP.md` for copy-paste commands per OS.
 
@@ -67,6 +69,16 @@ If it says dynamic testing is **not allowed**, that is intentional. Do not run l
 
 In Cursor, run MCP tool **`project_profile`** if you want a plain-language summary of what the repo “looks like” to the tool (languages, frameworks, rough hints).
 
+## 3c) Before you commit (static scan on staged files)
+
+From the **Security Gate repo root** (or any repo that has this script copied), with **`git`** and host **`semgrep`** on your `PATH`:
+
+```bash
+npm run scan:staged
+```
+
+That runs Semgrep on **only the files you have staged** (`git add`), so you catch issues before the commit. Override the ruleset with `SEMGREP_STAGED_CONFIG=p/owasp-top-ten npm run scan:staged` if you want a stricter pass. Full behavior: [`docs/CONFIGURATION_MAP.md`](CONFIGURATION_MAP.md) §3.5.
+
 ## 4) Optional: refresh known issue notes
 
 Run:
@@ -77,7 +89,7 @@ Then ask the agent to run:
 
 - **`layer2_brief`**
 
-You should see **facts from the local cache**, not guesses: a **CISA KEV** snapshot summary (full catalog cached for context) plus **npm OSV** rows from `package.json` — the tool does **not** merge KEV with each dependency line-by-line in MVP. Run **`intel_refresh` first** so `.security-gate/cache/` is populated.
+You should see **facts from the local cache**, not guesses: a **CISA KEV** snapshot summary (full catalog cached for context), an **Act first** block when CVEs from OSV also appear in KEV (heuristic id match only), plus **npm OSV** rows from `package.json`. Run **`intel_refresh` first** so `.security-gate/cache/` is populated (including `cvesFromOsv` on each OSV row).
 
 ## 4b) Optional: isolated Semgrep + Crucible (Docker)
 
@@ -115,6 +127,18 @@ Start here:
 **Semgrep / OSV / CISA KEV**: no key required for **`intel_refresh`** / **`layer2_brief`** in this template (public HTTPS feeds + cache under `.security-gate/cache/`).
 
 **NVD**: you can request a free API key for higher rate limits when calling the NVD API yourself (`https://nvd.nist.gov/developers/request-an-api-key`). The **bundled `mcp-server` today does not read `NVD_API_KEY`** or ingest NVD; that is roadmap work (`docs/ROADMAP.md`, `docs/API_KEY_ACQUISITION.md`).
+
+## Pre-demo checklist (live demo or recording)
+
+Run in order (about 2–5 minutes once machines are set up):
+
+1. **Plugin:** `~/.cursor/plugins/local/security-gate` → your clone; **Security Gate** enabled in Cursor; MCP **security-gate** ON (see [`SETUP.md`](../SETUP.md) if tools are missing).
+2. **Smoke:** `cd mcp-server && npm install && npm run smoke:all` — confirms Node + MCP + handbrake + hooks path.
+3. **Chat:** call **`handbrake_scan`** on the workspace you will demo.
+4. **Semgrep:** call **`semgrep_scan`** with `action=status` (host vs Docker engine).
+5. **Optional (if you have local commits to show):** from repo root, **`npm run scan:staged`** (needs `git` + host `semgrep` on `PATH`).
+6. **Optional:** **`npm run audit:deps`** — runs `npm audit` / `pip-audit` / `cargo audit` when manifests and tools exist (see [`CONFIGURATION_MAP.md`](CONFIGURATION_MAP.md) §3.5).
+7. **Demos:** **`npm run demo:webapp`** or **`npm run demo:agent`** (backward-compatible alias **`npm run demo:up`** starts the webapp only) — confirm printed **`http://127.0.0.1:…`** URLs load.
 
 ## Need technical detail?
 

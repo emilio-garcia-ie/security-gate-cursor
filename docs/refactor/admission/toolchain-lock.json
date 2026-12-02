@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "captured_at": "2026-09-07",
+  "platform": "darwin-arm64",
+  "status": "admission_pending",
+  "components": {
+    "deepsec": {
+      "package": "deepsec",
+      "version": "2.3.9",
+      "source": "https://github.com/vercel-labs/deepsec",
+      "license": "Apache-2.0",
+      "source_commit": "23a69227e3380e6b44a7ebd93c52e023c59f17c3",
+      "tarball": "https://registry.npmjs.org/deepsec/-/deepsec-2.3.9.tgz",
+      "sha512": "03e51e06463a3ca7fde9dd34b58a0985e46a40f44fd039537f9f7c1255116554dbd856b7ca1cdc5b9a388e19bef213b323e553993bf87c99740e43a3ed159619",
+      "npm_integrity": "sha512-A+UeBkY6PKf96d00tYoJheRqQPRP0DlTf598ElURZVTb2Fa3yhzcW5o4jhm+8hOzI+VTmTv4fJl0DkOj7RWWGQ==",
+      "admission": "pending_review"
+    },
+    "shannon": {
+      "package": "@keygraph/shannon",
+      "version": "3.1.0",
+      "source": "https://github.com/KeygraphHQ/shannon",
+      "license": "AGPL-3.0-only",
+      "source_head_at_capture": "4b8131fdd5262a91474bb39cef376c084088bca3",
+      "tarball": "https://registry.npmjs.org/@keygraph/shannon/-/shannon-3.1.0.tgz",
+      "sha512": "c95ff3fbeb537dc3ca87c5d54b82ebaa2fea468197c9eae7eec3570b01bfa66942fa4b75107c0d2d4d35179c9cb0397089cce5910abe42f197dde6b80149bd65",
+      "npm_integrity": "sha512-yV/z++tTfcPKh8XVS4Lrqi/qRoGXyern7sNXCwG/pmlC+kt1EHwNLU01F5ycsDlwiczlkQq+QvGX3ea4AUm9ZQ==",
+      "admission": "blocked_license_review"
+    },
+    "crucible": {
+      "package": "crucible-security",
+      "version": "0.18.3",
+      "source": "https://github.com/crucible-security/crucible",
+      "license": "Apache-2.0",
+      "source_head_at_capture": "5dee6e780a61341e20ecc88504ffb1e25a7db3dd",
+      "wheel": "https://files.pythonhosted.org/packages/7a/03/1ed6d9a85bb01fa116feae8ffa8f2ff5cac3f93dfc9cb671fbf41d6fe0fd/crucible_security-0.18.3-py3-none-any.whl",
+      "sha256": "dd110f497d3a4259e61c730bb7b6eff7f716d3f8848fa3a45baeef98d82a2857",
+      "requires_python": ">=3.10",
+      "admission": "pending_review"
+    },
+    "llamafirewall": {
+      "package": "llamafirewall",
+      "version": "1.0.3",
+      "source": "https://github.com/meta-llama/PurpleLlama/tree/main/LlamaFirewall",
+      "source_commit": "4be64c3a24442b51c76175e6ec67722cc3f5fe38",
+      "license": "Llama-3.2-Community-License",
+      "wheel": "https://files.pythonhosted.org/packages/ac/d2/3c4fe84430f2bd77b5c40e77f197ed3b0bb7f0979abe06d66b831727026a/llamafirewall-1.0.3-py2.py3-none-any.whl",
+      "sha256": "7bc110f4322c5eefb112fcde83b21da67176de4fa9036c184b14bf04f1ea4b30",
+      "admission": "blocked_license_and_model_review"
+    },
+    "semgrep": {
+      "version": "1.176.1",
+      "distribution": "macos-arm64-payload-candidate",
+      "payload_lock": "engines/semgrep-macos-arm64.lock.json",
+      "python_runtime": "cpython-3.12.14+20260901-aarch64-apple-darwin-install_only",
+      "python_runtime_sha256": "3ee3ee547cedfeb7c2b16b2b7156039f7b470bb8f857e226fd3d2eb11db83c76",
+      "wheelhouse_manifest_sha256": "8af1a499aca908e7b6404b10d66b5fe895306fd18040ad666e52d51380d2b059",
+      "admission": "pending_redistribution_review"
+    }
+  }
+}

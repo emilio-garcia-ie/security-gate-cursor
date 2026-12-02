@@ -1,21 +1,17 @@
 # Security Gate — Troubleshooting (MCP, hooks, smoke)
 
-Use this when something “should work” after [`SETUP.md`](../SETUP.md). Keep [`VIBECODER_QUICKSTART.md`](VIBECODER_QUICKSTART.md) open for the happy path. **Conceptual “why” questions** (not broken installs): [`FAQ.md`](FAQ.md).
+Use this when something “should work” after [`SETUP.md`](../SETUP.md). Keep [`VIBECODER_QUICKSTART.md`](VIBECODER_QUICKSTART.md) open for the happy path; **install + demo route map:** [`DEMO_INSTALL_AND_RUNBOOK.md`](DEMO_INSTALL_AND_RUNBOOK.md). **Conceptual “why” questions** (not broken installs): [`FAQ.md`](FAQ.md).
 
 ---
 
 ## MCP tools do not appear in chat
 
-**Likely cause:** the bundled plugin manifest points the MCP server at:
-
-`${workspaceFolder}/mcp-server/index.mjs`
-
-`workspaceFolder` is **the folder you opened in Cursor**, not the plugin install directory. If that folder is not the Security Gate repo (no `mcp-server/index.mjs` inside it), the MCP process never starts.
+**Likely cause:** the plugin was not installed from its packaged artifact, or Cursor did not load its root `mcp.json`. The artifact launches `${PLUGIN_ROOT}/dist/mcp/index.mjs`; it does not expect an `mcp-server/` directory inside the application you opened.
 
 **Fix (pick one):**
 
-1. **Develop / demo Security Gate:** open **this repository** as the workspace root (the directory that contains `mcp-server/`).
-2. **Work on another app:** add an MCP server entry manually using **absolute** paths — copy from [`examples/mcp.snippet.json`](../examples/mcp.snippet.json), set `args` to your real `…/mcp-server/index.mjs` (often under `~/.cursor/plugins/local/security-gate/` after install). See **SETUP.md → Part B, step 7**.
+1. **Development build:** run `npm run build`, then install the resulting `dist/cursor` artifact through the supported lifecycle command; see [Current workflow](CURRENT_WORKFLOW.md).
+2. **Packaged plugin:** confirm Security Gate is enabled under **Settings → Cursor Settings → Plugins**, then reload Cursor. Its MCP entry must retain `${PLUGIN_ROOT}/dist/mcp/index.mjs` and `SECURITY_GATE_WORKSPACE: "${workspaceFolder}"`.
 
 **Also check:** plugin **Security Gate** is enabled under **Settings → Cursor Settings → Plugins**, then **Developer: Reload Window**.
 
@@ -23,13 +19,9 @@ Use this when something “should work” after [`SETUP.md`](../SETUP.md). Keep 
 
 ## `handbrake_scan` / `intel_refresh` target the wrong folder
 
-Tools accept optional `workspaceRoot`. If omitted, resolution order is:
+The server accepts only the host-configured `SECURITY_GATE_WORKSPACE`; it does not fall back to its current directory. `workspaceRoot` is a compatibility argument and must be an absolute path resolving to that same application root.
 
-1. Tool argument `workspaceRoot`
-2. Environment variable **`SECURITY_GATE_WORKSPACE`**
-3. `process.cwd()` (what the MCP server sees as cwd — often the opened workspace)
-
-**Fix:** pass `workspaceRoot` explicitly in the tool call, or set `SECURITY_GATE_WORKSPACE` in the MCP server `env` block (see `examples/mcp.snippet.json`).
+**Fix:** verify that the packaged MCP configuration includes `SECURITY_GATE_WORKSPACE: "${workspaceFolder}"`, then reload Cursor. Do not add an arbitrary workspace path to an agent request. If you are running the server directly for development, set the variable to the intended absolute application root before launch.
 
 ---
 
@@ -150,11 +142,11 @@ Layer 1/2 rules are **`.mdc` files** under the plugin’s `rules/` directory (`s
 
 ## Docker demo: `port is already allocated`
 
-**First try:** from the Security Gate repo root run **`npm run demo:up`** — it picks **two free host ports** and prints `http://127.0.0.1:…` URLs (no YAML, no guessing). Stop with **`npm run demo:down`**.
+**First try:** from the Security Gate repo root run **`npm run demo:webapp`** or **`npm run demo:agent`** — each script picks **one** free host port for that service and prints a `http://127.0.0.1:…` URL. The alias **`npm run demo:up`** starts the **webapp** target only (same as `demo:webapp`), not both stacks at once. Stop with **`npm run demo:down -- webapp`**, **`npm run demo:down -- agent`**, or **`npm run demo:down`** for all.
 
 **Cause (raw `docker compose` only):** another process or container is already bound to the **host** port Compose wants.
 
-**Defaults (root `docker-compose.yml`) when you do not use `demo:up`:**
+**Defaults (root `docker-compose.yml`) when you do not use the `demo:*` scripts:**
 
 | Service        | Default host → container | Override env var              |
 |----------------|--------------------------|-------------------------------|
@@ -167,9 +159,9 @@ SECURITY_GATE_WEBAPP_PORT=3001 SECURITY_GATE_AGENT_PORT=8511 docker compose up -
 
 Then open `http://localhost:3001` and `http://localhost:8511`. See **`README.md`** (Demo targets).
 
-**Do not paste YAML** (`ports:` / `- "23000:80"`) into your shell — those lines belong in `docker-compose.yml` only. Use **`npm run demo:up`** or **environment variables** to change published ports.
+**Do not paste YAML** (`ports:` / `- "23000:80"`) into your shell — those lines belong in `docker-compose.yml` only. Use **`npm run demo:webapp` / `npm run demo:agent`** or **environment variables** to change published ports.
 
-**Note:** `demo:up` uses Node’s ephemeral bind to **probe** free ports, then passes them to Compose — URLs change each run. Raw compose defaults (**23000** / **18501**) stay predictable for advanced users.
+**Note:** `demo:webapp` and `demo:agent` use Node’s ephemeral bind to **probe** a free port, then pass it to Compose for that service — URLs change each run. Raw compose defaults (**23000** / **18501**) stay predictable for advanced users.
 
 ---
 
@@ -181,7 +173,7 @@ Compose may reuse cached layers. After you change a demo `Dockerfile` or app fil
 docker compose build --no-cache webapp-target agent-target
 ```
 
-Or tear down and bring demos back with **`npm run demo:down`** then **`npm run demo:up`** (or `demo:webapp` / `demo:agent` for a single target).
+Or tear down and bring demos back with **`npm run demo:down`** then **`npm run demo:webapp`** or **`npm run demo:agent`** (or **`npm run demo:up`** for webapp-only).
 
 ---
 
