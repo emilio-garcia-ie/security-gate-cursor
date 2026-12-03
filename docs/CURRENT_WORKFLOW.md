@@ -64,15 +64,25 @@ Supported inputs: npm (`package-lock.json` v2/v3, including declared workspaces)
 
 ### Malicious-package check
 
-The same request also returns `malicious_packages`, a third separate result with its own stored run. It covers npm (`package-lock.json` v2/v3) and combines three signals:
+The same request also returns `malicious_packages`, a third separate result with its own stored run. It checks every supported ecosystem found in the workspace:
+
+| Ecosystem | Input read | Not supported (the result is `partial`, never a pass) |
+|---|---|---|
+| npm | `package-lock.json` v2 or v3, direct and transitive packages | Entries that are not exact registry packages; a `package.json` without a supported lockfile when another ecosystem is checked |
+| Python (PyPI) | `requirements.txt` with exact pins only (`name==version`, comments and blank lines allowed). Only these direct pins are checked; the packages they pull in are not resolved | Ranges, unpinned names, includes (`-r`), URLs, options, hashes, markers and inline comments; a project with only `pyproject.toml`, `Pipfile`, `poetry.lock` or `uv.lock` |
+| Rust (crates.io) | `Cargo.lock` `[[package]]` entries whose `source` is crates.io. Entries without a source (path and workspace crates) are the project's own code and are not counted | Git sources and other registries; a `Cargo.toml` without `Cargo.lock`; a malformed lock |
+
+Unsupported lines and entries are named by line number in `errors`; their contents are not echoed. `scope.ecosystems` lists what was found and `scope.inputs` gives the file, requested and checked counts for each. Every finding carries its `ecosystem` and the `path` of the file that declares the package.
+
+It combines three signals:
 
 | Signal | Source | Reported as |
 |---|---|---|
-| Known malware | OSV `MAL-` records (OpenSSF malicious-packages), sent to `api.osv.dev` | A `CRITICAL` finding. Reports withdrawn by their source are listed under `signals.withdrawn_reports` and are not findings. |
-| Recent release | Publish date from `api.deps.dev` | A signal, never a finding: versions published in the last 7 days are listed under `signals.recent_releases` (`min_age_days` changes the window, 1 to 90). |
+| Known malware | OSV `MAL-` records (OpenSSF malicious-packages) for the `npm`, `PyPI` and `crates.io` ecosystems, sent to `api.osv.dev` | A `CRITICAL` finding. Reports withdrawn by their source are listed under `signals.withdrawn_reports` and are not findings. |
+| Recent release | Publish date from `api.deps.dev` (`npm`, `pypi` and `cargo` systems) | A signal, never a finding: versions published in the last 7 days are listed under `signals.recent_releases` (`min_age_days` changes the window, 1 to 90). |
 | Suspicious code | GuardDog, opt-in with `guarddog: true` or `--guarddog` | A finding that needs review. A package also reported as malware is marked `corroborated`. |
 
-GuardDog is Datadog's open-source scanner (Apache-2.0). Security Gate never installs it: install the exact pinned version yourself, for example `uv tool install guarddog==3.2.0`. Any other version, or none, runs no scan and leaves the result `partial`. It scans direct dependencies only (up to 25, within a time limit), downloads each from `registry.npmjs.org`, and reads the code inside GuardDog's own sandbox with a private home directory; packages are never installed or run.
+GuardDog is Datadog's open-source scanner (Apache-2.0). Security Gate never installs it: install the exact pinned version yourself, for example `uv tool install guarddog==3.2.0`. Any other version, or none, runs no scan and leaves the result `partial`. It scans direct npm and PyPI dependencies only (up to 25 in total, within a time limit), downloads each from `registry.npmjs.org` or from `pypi.org` and `files.pythonhosted.org`, and reads the code inside GuardDog's own sandbox with a private home directory; packages are never installed or run. GuardDog has no Rust support: Rust packages get the known-malware and recent-release signals only, and the result says so in its limitations.
 
 Read the result with these limits in mind: known-malware detection only covers packages someone already reported; GuardDog works by heuristics and flags legitimate build tools (in this repository it rates `esbuild` and `typescript` as suspicious because they spawn processes and download binaries); and none of the three signals shows that a package is safe.
 

@@ -9,6 +9,13 @@ const validTime = (value) => text(value) && Number.isFinite(Date.parse(value));
 const namePattern = /^(?:@[a-z0-9._~-]+\/)?[a-z0-9._~-]+$/i;
 const versionPattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 const validIdentity = (item) => isObject(item) && namePattern.test(item.name || "") && versionPattern.test(item.version || "");
+/** OSV ecosystems this build may query, each with the exact package identity it accepts. Keys are OSV's own names. */
+export const OSV_ECOSYSTEMS = Object.freeze({
+  npm: { name: namePattern, version: versionPattern },
+  // PyPI names are sent in normalised form (PEP 503); versions are exact pins, never ranges or wildcards.
+  PyPI: { name: /^[a-z0-9]+(?:-[a-z0-9]+)*$/, version: /^[A-Za-z0-9][A-Za-z0-9.!+_-]*$/ },
+  "crates.io": { name: /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/, version: versionPattern }
+});
 const compare = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 
 export function parseNpmPackageLock(lock) {
@@ -105,10 +112,15 @@ function recordValid(value, id) {
   return summaryValid(value) && value.id === id && (value.schema_version === undefined || /^1\.\d+\.\d+$/.test(value.schema_version)) && ["aliases", "related"].every((key) => value[key] === undefined || (Array.isArray(value[key]) && value[key].every(text)));
 }
 
-/** @param {any} options */
-export async function queryOsvNpm({ packages, networkAllowed = false, fetchImpl = globalThis.fetch, endpoint = OSV_BATCH_ENDPOINT, timeoutMs = 10000, batchSize = 100, maxPages = 10, maxRequests = 1000, maxResponseBytes = 8_000_000, signal } = {}) {
+/** Query OSV for exact npm identities. @param {any} options */
+export const queryOsvNpm = (options = {}) => queryOsv({ ...options, ecosystem: "npm" });
+
+/** Query OSV for exact package identities in one supported ecosystem (`npm`, `PyPI` or `crates.io`). @param {any} options */
+export async function queryOsv({ ecosystem = "npm", packages, networkAllowed = false, fetchImpl = globalThis.fetch, endpoint = OSV_BATCH_ENDPOINT, timeoutMs = 10000, batchSize = 100, maxPages = 10, maxRequests = 1000, maxResponseBytes = 8_000_000, signal } = {}) {
   for (const [value, maximum] of [[batchSize, 1000], [timeoutMs, 30000], [maxPages, 100], [maxRequests, 1000], [maxResponseBytes, 16_000_000]]) if (!Number.isSafeInteger(value) || value < 1 || value > maximum) throw new Error("Invalid OSV resource limit.");
-  if (!Array.isArray(packages) || packages.length > 5000 || !packages.every(validIdentity)) throw new Error("OSV requires bounded exact npm identities.");
+  const identity = Object.hasOwn(OSV_ECOSYSTEMS, ecosystem) ? OSV_ECOSYSTEMS[ecosystem] : null;
+  if (!identity) throw new Error("Unsupported OSV ecosystem.");
+  if (!Array.isArray(packages) || packages.length > 5000 || !packages.every((item) => isObject(item) && identity.name.test(item.name || "") && identity.version.test(item.version || ""))) throw new Error(`OSV requires bounded exact ${ecosystem} identities.`);
   const coverage = { requested: packages.length, scanned: 0, skipped: packages.length, errors: 0 };
   if (!packages.length) return { state: "not_run", coverage, rows: [] };
   if (networkAllowed !== true) return { state: "blocked", coverage, rows: [], error: "OSV queries require explicit network consent." };
@@ -125,7 +137,7 @@ export async function queryOsvNpm({ packages, networkAllowed = false, fetchImpl 
     while (pending.length) {
       let json;
       try {
-        json = await request(endpoint, { method: "POST", headers: { "content-type": "application/json", "user-agent": "security-gate/0.4" }, body: JSON.stringify({ queries: pending.map(({ row, token }) => ({ package: { ecosystem: "npm", name: row.name }, version: row.version, ...(token ? { page_token: token } : {}) })) }) });
+        json = await request(endpoint, { method: "POST", headers: { "content-type": "application/json", "user-agent": "security-gate/0.4" }, body: JSON.stringify({ queries: pending.map(({ row, token }) => ({ package: { ecosystem, name: row.name }, version: row.version, ...(token ? { page_token: token } : {}) })) }) });
         if (!isObject(json) || json.error || !Array.isArray(json.results) || json.results.length !== pending.length) throw new Error("Malformed or incomplete OSV batch response.");
       } catch {
         for (const { row } of pending) row.errors.push("OSV batch request failed or returned invalid evidence.");
