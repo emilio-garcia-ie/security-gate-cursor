@@ -76,6 +76,8 @@ GuardDog is Datadog's open-source scanner (Apache-2.0). Security Gate never inst
 
 Read the result with these limits in mind: known-malware detection only covers packages someone already reported; GuardDog works by heuristics and flags legitimate build tools (in this repository it rates `esbuild` and `typescript` as suspicious because they spawn processes and download binaries); and none of the three signals shows that a package is safe.
 
+The bundled ruleset and what each rule looks for are listed in [RULES.md](RULES.md).
+
 Files that no bundled rule applies to (documentation, configuration) are counted as `not_applicable` in coverage and named in the limitations. They are not failures and are not checked; a selection containing nothing the rules cover is `not_run`.
 
 ## Privacy and optional operations

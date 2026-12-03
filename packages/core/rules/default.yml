@@ -1,12 +1,424 @@
+# Security Gate bundled ruleset. Written for this project; no third-party rules are included.
+# Every rule names its languages as an inline list: the scanner reads them to tell
+# "no rule applies to this file" apart from "the engine failed to scan this file".
+# Each rule has a vulnerable and a safe case in packages/core/test/fixtures/ruleset-cases.mjs.
 rules:
+  # ---------------------------------------------------------------- secrets
   - id: security-gate-hardcoded-password
     languages: [javascript, typescript, python]
     severity: ERROR
     message: Do not commit hard-coded passwords. Use a secret manager or environment variable.
+    metadata:
+      category: secrets
+      cwe: CWE-798
     patterns:
       - pattern-either:
           - pattern: $PASSWORD = "..."
           - pattern: $PASSWORD = '...'
       - metavariable-regex:
           metavariable: $PASSWORD
-          regex: (?i).*(password|passwd).* 
+          regex: (?i).*(password|passwd).*
+
+  # One rule per language family: a dictionary pattern does not match when a rule mixes Python with JavaScript.
+  - id: security-gate-hardcoded-secret
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: A value that looks like a secret is assigned in code. Load it from the environment or a secret manager, and rotate it if it was ever committed.
+    metadata:
+      category: secrets
+      cwe: CWE-798
+    patterns:
+      - pattern-either:
+          - pattern: $KEY = "$VALUE"
+          - pattern: |
+              {..., $KEY: "$VALUE", ...}
+          - pattern: |
+              {..., "$KEY": "$VALUE", ...}
+      - metavariable-regex:
+          metavariable: $KEY
+          regex: (?i)^[\w.$\[\]'"]*(api_?key|secret|token|private_?key|client_?secret|access_?key)[\w\]'"]*$
+      - metavariable-regex:
+          metavariable: $VALUE
+          regex: ^[A-Za-z0-9+/_=.-]{20,}$
+
+  - id: security-gate-py-hardcoded-secret
+    languages: [python]
+    severity: ERROR
+    message: A value that looks like a secret is assigned in code. Load it from the environment or a secret manager, and rotate it if it was ever committed.
+    metadata:
+      category: secrets
+      cwe: CWE-798
+    patterns:
+      - pattern-either:
+          - pattern: $KEY = "$VALUE"
+          - pattern: |
+              {..., $KEY: "$VALUE", ...}
+          - pattern: |
+              {..., "$KEY": "$VALUE", ...}
+      - metavariable-regex:
+          metavariable: $KEY
+          regex: (?i)^[\w.$\[\]'"]*(api_?key|secret|token|private_?key|client_?secret|access_?key)[\w\]'"]*$
+      - metavariable-regex:
+          metavariable: $VALUE
+          regex: ^[A-Za-z0-9+/_=.-]{20,}$
+
+  - id: security-gate-known-credential-format
+    languages: [javascript, typescript, python]
+    severity: ERROR
+    message: This string has the format of a real service credential or private key. Remove it from the code and rotate it.
+    metadata:
+      category: secrets
+      cwe: CWE-798
+    patterns:
+      - pattern: |
+          "$VALUE"
+      - metavariable-regex:
+          metavariable: $VALUE
+          regex: ^(AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{60,}|sk-ant-[A-Za-z0-9_-]{40,}|sk_live_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{20,}|AIza[0-9A-Za-z_-]{35}|-----BEGIN (RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY-----[\s\S]*)$
+
+  # ---------------------------------------------------------------- JavaScript and TypeScript
+  - id: security-gate-js-dynamic-code
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: eval and new Function run a string as code. If any part of it can come from outside, an attacker can run their own code. Parse the data instead.
+    metadata:
+      category: injection
+      cwe: CWE-95
+    patterns:
+      - pattern-either:
+          - pattern: eval($CODE)
+          - pattern: new Function(..., $CODE)
+          - pattern: setTimeout("...", ...)
+          - pattern: setInterval("...", ...)
+      - pattern-not: eval("...")
+      - pattern-not: new Function(..., "...")
+
+  - id: security-gate-js-shell-command
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: This runs a command through a shell with a value built at run time. Pass the program and its arguments as a list (execFile or spawn without shell) so nothing is interpreted by the shell.
+    metadata:
+      category: injection
+      cwe: CWE-78
+    pattern-either:
+      - pattern: exec(`...${$X}...`, ...)
+      - pattern: exec($A + $B, ...)
+      - pattern: execSync(`...${$X}...`, ...)
+      - pattern: execSync($A + $B, ...)
+      - patterns:
+          - pattern-either:
+              - pattern: $CP.exec(`...${$X}...`, ...)
+              - pattern: $CP.exec($A + $B, ...)
+              - pattern: $CP.execSync(`...${$X}...`, ...)
+              - pattern: $CP.execSync($A + $B, ...)
+          - metavariable-regex:
+              metavariable: $CP
+              regex: ^(child_process|childProcess|cp)$
+      - pattern: |
+          $SPAWN($PROGRAM, ..., {..., shell: true, ...})
+
+  - id: security-gate-js-sql-built-from-strings
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: This SQL statement is built by joining strings. Use placeholders and pass the values separately so they cannot change the query.
+    metadata:
+      category: injection
+      cwe: CWE-89
+    patterns:
+      - pattern-either:
+          - pattern: $DB.$RUN(`...${$X}...`, ...)
+          - pattern: $DB.$RUN($A + $B, ...)
+      - metavariable-regex:
+          metavariable: $RUN
+          regex: ^(query|execute|raw|run|all|get|prepare|queryRaw|executeRaw|\$queryRawUnsafe|\$executeRawUnsafe)$
+      - pattern-regex: (?i)\b(select|insert\s+into|update|delete\s+from|drop\s+table)\b
+
+  - id: security-gate-js-tls-check-disabled
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Certificate checking is switched off, so the connection can be intercepted. Fix the certificate instead of disabling the check.
+    metadata:
+      category: crypto
+      cwe: CWE-295
+    pattern-either:
+      - pattern: |
+          {..., rejectUnauthorized: false, ...}
+      - pattern: process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0"
+      - pattern: process.env.NODE_TLS_REJECT_UNAUTHORIZED = 0
+      - pattern: process.env["NODE_TLS_REJECT_UNAUTHORIZED"] = "0"
+
+  - id: security-gate-js-weak-hash
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: MD5 and SHA-1 are broken for security use. Use SHA-256 or better, and a password hashing function (argon2, scrypt, bcrypt) for passwords.
+    metadata:
+      category: crypto
+      cwe: CWE-327
+    patterns:
+      - pattern: $CRYPTO.createHash("$ALGORITHM", ...)
+      - metavariable-regex:
+          metavariable: $ALGORITHM
+          regex: (?i)^(md5|md4|sha1|sha-1)$
+
+  - id: security-gate-js-html-from-variable
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: Writing a variable into the page as HTML lets it run scripts if it contains markup. Use textContent, or sanitize the HTML first.
+    metadata:
+      category: xss
+      cwe: CWE-79
+    patterns:
+      - pattern-either:
+          - pattern: $ELEMENT.innerHTML = $VALUE
+          - pattern: $ELEMENT.outerHTML = $VALUE
+          - pattern: document.write($VALUE)
+          - pattern: $ELEMENT.insertAdjacentHTML($POSITION, $VALUE)
+      - pattern-not: $ELEMENT.innerHTML = "..."
+      - pattern-not: $ELEMENT.outerHTML = "..."
+      - pattern-not: document.write("...")
+      - pattern-not: $ELEMENT.insertAdjacentHTML($POSITION, "...")
+
+  - id: security-gate-js-jwt-not-verified
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: This accepts a token without checking its signature, so anyone can forge one. Verify the token with a fixed algorithm and key.
+    metadata:
+      category: auth
+      cwe: CWE-347
+    pattern-either:
+      - pattern: |
+          $JWT.verify($TOKEN, $KEY, {..., algorithms: [..., "none", ...], ...}, ...)
+      - pattern: |
+          {..., ignoreExpiration: true, ...}
+
+  - id: security-gate-js-request-to-command
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Data from the request reaches a command or code execution call. An attacker can run their own commands. Validate against a fixed list and pass arguments as a list.
+    metadata:
+      category: injection
+      cwe: CWE-78
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.query
+              - pattern: $REQ.params
+              - pattern: $REQ.body
+              - pattern: $REQ.headers
+              - pattern: $REQ.cookies
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request)$
+    pattern-sinks:
+      - pattern: eval(...)
+      - pattern: exec(...)
+      - pattern: execSync(...)
+      - pattern: $CP.exec(...)
+      - pattern: $CP.execSync(...)
+      - pattern: spawn(...)
+      - pattern: $CP.spawn(...)
+      - pattern: new Function(...)
+
+  - id: security-gate-js-request-to-file-path
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Data from the request is used as a file path. With "../" an attacker can read or write files outside the intended folder. Resolve the path and check it stays inside that folder.
+    metadata:
+      category: path-traversal
+      cwe: CWE-22
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.query
+              - pattern: $REQ.params
+              - pattern: $REQ.body
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request)$
+    pattern-sanitizers:
+      - pattern: path.basename(...)
+    pattern-sinks:
+      - patterns:
+          - pattern: $FS.$METHOD($FILE, ...)
+          - metavariable-regex:
+              metavariable: $METHOD
+              regex: ^(readFile|readFileSync|createReadStream|writeFile|writeFileSync|appendFile|appendFileSync|createWriteStream|unlink|unlinkSync|rm|rmSync|sendFile|download)$
+          - focus-metavariable: $FILE
+
+  - id: security-gate-js-request-to-redirect
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: The redirect target comes from the request, so a link to your site can send people to an attacker's site. Redirect only to paths or hosts from a fixed list.
+    metadata:
+      category: open-redirect
+      cwe: CWE-601
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.query
+              - pattern: $REQ.params
+              - pattern: $REQ.body
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request)$
+    pattern-sinks:
+      - pattern: $RES.redirect(...)
+
+  # ---------------------------------------------------------------- Python
+  - id: security-gate-py-dynamic-code
+    languages: [python]
+    severity: ERROR
+    message: eval and exec run a string as code. If any part of it can come from outside, an attacker can run their own code. Use ast.literal_eval or parse the data instead.
+    metadata:
+      category: injection
+      cwe: CWE-95
+    patterns:
+      - pattern-either:
+          - pattern: eval($CODE, ...)
+          - pattern: exec($CODE, ...)
+      - pattern-not: eval("...", ...)
+      - pattern-not: exec("...", ...)
+
+  - id: security-gate-py-shell-command
+    languages: [python]
+    severity: ERROR
+    message: This runs a command through a shell. Pass the program and its arguments as a list without shell=True so nothing is interpreted by the shell.
+    metadata:
+      category: injection
+      cwe: CWE-78
+    pattern-either:
+      - patterns:
+          - pattern: subprocess.$RUN(..., shell=True, ...)
+          - pattern-not: subprocess.$RUN("...", ..., shell=True, ...)
+      - patterns:
+          - pattern-either:
+              - pattern: os.system($CMD)
+              - pattern: os.popen($CMD, ...)
+          - pattern-not: os.system("...")
+          - pattern-not: os.popen("...", ...)
+
+  - id: security-gate-py-sql-built-from-strings
+    languages: [python]
+    severity: ERROR
+    message: This SQL statement is built by formatting a string. Use placeholders and pass the values as the second argument so they cannot change the query.
+    metadata:
+      category: injection
+      cwe: CWE-89
+    patterns:
+      - pattern-either:
+          - pattern: $CURSOR.$RUN(f"...{$X}...", ...)
+          - pattern: $CURSOR.$RUN("..." % $X, ...)
+          - pattern: $CURSOR.$RUN("...".format(...), ...)
+          - pattern: $CURSOR.$RUN("..." + $X, ...)
+          - pattern: $CURSOR.$RUN($X + "...", ...)
+      - metavariable-regex:
+          metavariable: $RUN
+          regex: ^(execute|executemany|executescript|raw)$
+
+  - id: security-gate-py-unsafe-deserialization
+    languages: [python]
+    severity: ERROR
+    message: Loading this format runs code chosen by whoever wrote the data. Use JSON, or yaml.safe_load for YAML.
+    metadata:
+      category: deserialization
+      cwe: CWE-502
+    pattern-either:
+      - pattern: pickle.load(...)
+      - pattern: pickle.loads(...)
+      - pattern: marshal.loads(...)
+      - pattern: shelve.open(...)
+      - patterns:
+          - pattern: yaml.load(...)
+          - pattern-not: yaml.load(..., Loader=yaml.SafeLoader, ...)
+          - pattern-not: yaml.load(..., Loader=yaml.CSafeLoader, ...)
+          - pattern-not: yaml.load(..., yaml.SafeLoader, ...)
+
+  - id: security-gate-py-tls-check-disabled
+    languages: [python]
+    severity: ERROR
+    message: Certificate checking is switched off, so the connection can be intercepted. Fix the certificate instead of disabling the check.
+    metadata:
+      category: crypto
+      cwe: CWE-295
+    pattern-either:
+      - pattern: requests.$METHOD(..., verify=False, ...)
+      - pattern: httpx.$METHOD(..., verify=False, ...)
+      - pattern: $SESSION.$METHOD(..., verify=False, ...)
+      - pattern: ssl._create_unverified_context(...)
+
+  - id: security-gate-py-weak-hash
+    languages: [python]
+    severity: WARNING
+    message: MD5 and SHA-1 are broken for security use. Use SHA-256 or better, and a password hashing function (argon2, scrypt, bcrypt) for passwords.
+    metadata:
+      category: crypto
+      cwe: CWE-327
+    pattern-either:
+      - pattern: hashlib.md5(...)
+      - pattern: hashlib.sha1(...)
+      - pattern: hashlib.new("md5", ...)
+      - pattern: hashlib.new("sha1", ...)
+
+  - id: security-gate-py-debug-server
+    languages: [python]
+    severity: WARNING
+    message: A web server started in debug mode lets anyone who can reach it run code. Switch debug off outside your own machine.
+    metadata:
+      category: configuration
+      cwe: CWE-489
+    pattern: $APP.run(..., debug=True, ...)
+
+  - id: security-gate-py-request-to-command
+    languages: [python]
+    severity: ERROR
+    message: Data from the request reaches a command or code execution call. An attacker can run their own commands. Validate against a fixed list and pass arguments as a list.
+    metadata:
+      category: injection
+      cwe: CWE-78
+    mode: taint
+    pattern-sources:
+      - pattern: request.args
+      - pattern: request.form
+      - pattern: request.values
+      - pattern: request.json
+      - pattern: request.data
+      - pattern: request.GET
+      - pattern: request.POST
+      - pattern: request.get_json(...)
+    pattern-sinks:
+      - pattern: eval(...)
+      - pattern: exec(...)
+      - pattern: os.system(...)
+      - pattern: os.popen(...)
+      - pattern: subprocess.$RUN(...)
+
+  - id: security-gate-py-request-to-file-path
+    languages: [python]
+    severity: ERROR
+    message: Data from the request is used as a file path. With "../" an attacker can read or write files outside the intended folder. Resolve the path and check it stays inside that folder.
+    metadata:
+      category: path-traversal
+      cwe: CWE-22
+    mode: taint
+    pattern-sources:
+      - pattern: request.args
+      - pattern: request.form
+      - pattern: request.values
+      - pattern: request.json
+      - pattern: request.GET
+      - pattern: request.POST
+      - pattern: request.get_json(...)
+    pattern-sanitizers:
+      - pattern: os.path.basename(...)
+      - pattern: werkzeug.utils.secure_filename(...)
+      - pattern: secure_filename(...)
+    pattern-sinks:
+      - patterns:
+          - pattern: open($FILE, ...)
+          - focus-metavariable: $FILE
+      - pattern: send_file(...)
+      - pattern: os.remove(...)
+      - pattern: os.unlink(...)
