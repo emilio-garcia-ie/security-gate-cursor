@@ -11,9 +11,10 @@ import { fileURLToPath } from "node:url";
 import { probePackagedMcp } from "../src/doctor.mjs";
 import { readArtifact } from "../src/artifact.mjs";
 import { installCursor, upgradeCursor, repairCursor, uninstallCursor, recoverCursor } from "../src/lifecycle.mjs";
+import { installHook, uninstallHook, hookStatus, gateExitCode, gateSummary, gateIndexProblem } from "../src/git-hook.mjs";
 
 function usage() {
-  return "Usage: security-gate <setup|upgrade|repair|uninstall|recover|doctor|check|recheck|report|authorize> [--json]\nCheck/recheck: [--dependencies [--allow-network] [--guarddog]] also checks declared dependencies for advisories and malicious packages; it contacts outside services only with --allow-network.\nSetup/upgrade/repair: --host cursor [--artifact PATH] [--install-root EXISTING_DIRECTORY] [--dry-run]\nUninstall: --host cursor [--install-root EXISTING_DIRECTORY] [--dry-run]\nRecover: --host cursor --transaction PATH [--install-root EXISTING_DIRECTORY] [--dry-run]\nDoctor: [--artifact PATH]. Check: [--scope changes|staged|workspace] [--workspace PATH]. Recheck/report: --run RUN_ID [--workspace PATH] [--format md|json|html].";
+  return "Usage: security-gate <setup|upgrade|repair|uninstall|recover|doctor|check|recheck|report|authorize|hook> [--json]\nCheck/recheck: [--dependencies [--allow-network] [--guarddog]] also checks declared dependencies for advisories and malicious packages; it contacts outside services only with --allow-network.\nSetup/upgrade/repair: --host cursor [--artifact PATH] [--install-root EXISTING_DIRECTORY] [--dry-run]\nUninstall: --host cursor [--install-root EXISTING_DIRECTORY] [--dry-run]\nRecover: --host cursor --transaction PATH [--install-root EXISTING_DIRECTORY] [--dry-run]\nDoctor: [--artifact PATH]. Check: [--scope changes|staged|workspace] [--workspace PATH] [--gate]. Recheck/report: --run RUN_ID [--workspace PATH] [--format md|json|html].\nCheck --gate: commit-gate exit codes for the code check only (0 allowed, 1 findings, 2 check incomplete) with a short summary on stderr; not valid with --dependencies.\nHook: hook install|uninstall|status [--workspace PATH] [--json] manages a git pre-commit hook that runs `check --scope staged --gate`. `git commit --no-verify` bypasses it.";
 }
 
 function options(argv) {
@@ -22,7 +23,7 @@ function options(argv) {
     if (!argv[index].startsWith("--")) throw new Error("Unexpected positional argument.");
     const key = argv[index].slice(2);
     if (Object.hasOwn(parsed, key)) throw new Error(`Duplicate option --${key}.`);
-    if (["json", "dry-run", "dependencies", "allow-network", "guarddog"].includes(key)) { parsed[key] = true; continue; }
+    if (["json", "dry-run", "dependencies", "allow-network", "guarddog", "gate"].includes(key)) { parsed[key] = true; continue; }
     if (!["scope", "run", "format", "workspace", "kind", "operation", "target", "files", "provider", "network", "ttl", "disposable-target", "host", "artifact", "install-root", "transaction"].includes(key)) throw new Error(`Unknown option --${key}.`);
     const value = argv[index + 1];
     if (!value || value.startsWith("--")) throw new Error(`Missing value for --${key}.`);
@@ -32,7 +33,10 @@ function options(argv) {
   return parsed;
 }
 
-const [command, ...argv] = process.argv.slice(2);
+const [command, ...rest] = process.argv.slice(2);
+// `hook` is the only command with a positional action: hook install|uninstall|status.
+const hookAction = command === "hook" && rest[0] && !rest[0].startsWith("--") ? rest[0] : undefined;
+const argv = hookAction ? rest.slice(1) : rest;
 
 try {
   const args = options(argv);
@@ -40,12 +44,14 @@ try {
     doctor: ["json", "artifact"], setup: ["json", "artifact", "host", "install-root", "dry-run"],
     upgrade: ["json", "artifact", "host", "install-root", "dry-run"], repair: ["json", "artifact", "host", "install-root", "dry-run"],
     uninstall: ["json", "host", "install-root", "dry-run"], recover: ["json", "host", "install-root", "dry-run", "transaction"],
-    check: ["json", "workspace", "scope", "dependencies", "allow-network", "guarddog"], recheck: ["json", "workspace", "run", "dependencies", "allow-network", "guarddog"], report: ["json", "workspace", "run", "format"],
-    authorize: ["json", "workspace", "kind", "operation", "target", "files", "provider", "network", "ttl", "disposable-target"]
+    check: ["json", "workspace", "scope", "dependencies", "allow-network", "guarddog", "gate"], recheck: ["json", "workspace", "run", "dependencies", "allow-network", "guarddog"], report: ["json", "workspace", "run", "format"],
+    authorize: ["json", "workspace", "kind", "operation", "target", "files", "provider", "network", "ttl", "disposable-target"],
+    hook: ["json", "workspace"]
   };
   for (const key of Object.keys(args)) if (!commandOptions[command]?.includes(key)) throw new Error(`Option --${key} is not valid for ${command}.`);
   const workspaceRoot = args.workspace ?? process.cwd();
   if ((args["allow-network"] || args.guarddog) && !args.dependencies) throw new Error("--allow-network and --guarddog apply only with --dependencies.");
+  if (args.gate && args.dependencies) throw new Error("--gate runs the local code check only and cannot be combined with --dependencies.");
   // Optional and separate: the audit never changes the code check's own state or verdict.
   const withDependencyAudit = async (result) => {
     if (!args.dependencies) return;
@@ -75,10 +81,19 @@ try {
     process.exitCode = ["ready", "dry_run", "uninstalled", "recovered"].includes(output.state) ? 0 : 2;
   } else if (command === "check") {
     const scope = args.scope ?? "changes";
-    const result = /** @type {any} */ (await checkWorkspace({ workspaceRoot, scope, executable: await bundledExecutable() }));
-    await withDependencyAudit(result);
-    process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
-    process.exitCode = combinedExitCode(result, result.dependency_audit, result.malicious_packages);
+    // A commit made from a temporary index would be checked against the wrong content: fail closed.
+    const indexProblem = args.gate && scope === "staged" ? await gateIndexProblem({ workspaceRoot }) : null;
+    if (indexProblem) {
+      process.stdout.write(`${JSON.stringify({ state: "blocked", verdict: "unknown", error: indexProblem }, null, 2)}\n`);
+      process.stderr.write(`${indexProblem}\n`);
+      process.exitCode = 2;
+    } else {
+      const result = /** @type {any} */ (await checkWorkspace({ workspaceRoot, scope, executable: await bundledExecutable() }));
+      await withDependencyAudit(result);
+      process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+      if (args.gate) process.stderr.write(gateSummary(result));
+      process.exitCode = args.gate ? gateExitCode(result) : combinedExitCode(result, result.dependency_audit, result.malicious_packages);
+    }
   } else if (command === "recheck") {
     if (!args.run) throw new Error("recheck requires --run RUN_ID.");
     const result = /** @type {any} */ (await recheckWorkspace({ workspaceRoot, runId: args.run, executable: await bundledExecutable() }));
@@ -89,6 +104,13 @@ try {
     if (!args.run) throw new Error("report requires --run RUN_ID.");
     const format = args.format ?? "md";
     process.stdout.write(renderReport(await readRun(workspaceRoot, args.run), format));
+  } else if (command === "hook") {
+    if (!["install", "uninstall", "status"].includes(hookAction)) throw new Error("hook requires an action: install, uninstall or status.");
+    const output = hookAction === "install" ? await installHook({ workspaceRoot, cliEntry: fileURLToPath(import.meta.url) })
+      : hookAction === "uninstall" ? await uninstallHook({ workspaceRoot }) : await hookStatus({ workspaceRoot });
+    if (args.json) process.stdout.write(`${JSON.stringify(output, null, 2)}\n`);
+    else (output.state === "refused" ? process.stderr : process.stdout).write(`Security Gate: ${output.message}\n`);
+    process.exitCode = output.state === "refused" ? 2 : 0;
   } else if (command === "authorize") {
     const operation = args.operation ?? ({ dynamic: "shannon_pentest", "external-ai": "deepsec_scan", lab: "lab_start" }[args.kind]);
     if (!operation) throw new Error("authorize requires --operation or --kind dynamic|external-ai|lab.");
