@@ -31,8 +31,16 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: ${{ matrix.node }}
+      # Commit pin checked against the upstream release commit on 2026-12-03.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
       # Acquisition uses the network; subsequent suites use local fixtures.
       - run: npm ci --ignore-scripts --no-audit --no-fund
+      # The real engine, at the version the project pins. The test runner refuses skipped
+      # tests, so the rule test cannot pass without it. Its dependencies are not hash-locked.
+      - run: python -m pip install --disable-pip-version-check semgrep==1.176.1
+      - run: test "$(semgrep --version --disable-version-check)" = "1.176.1"
       - run: npm ls --all
       - run: npm run check
       - run: npm --prefix mcp-server run smoke:all
@@ -41,4 +49,4 @@ jobs:
       - run: npm run verify:artifact
       - run: npm run release:evidence
       - run: npm run test:coverage
-      # No publishing. Real engines/hosts and manual release approval remain release gates.
+      # No publishing. Real hosts, the advanced engines and manual release approval remain release gates.

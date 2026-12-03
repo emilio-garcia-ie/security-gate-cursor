@@ -29,7 +29,7 @@ test("the ruleset names its languages so non-code files can be told apart from s
   assert.doesNotMatch(text, /https?:\/\/semgrep\.dev|r\/[a-z]+\./);
 });
 
-/** The engine is optional for the unit tests; the real check runs wherever Semgrep is installed. */
+/** Without Semgrep this test is skipped, and `npm test` refuses skipped tests. CI installs the pinned engine. */
 async function semgrepAvailable() {
   try { return (await runSemgrepCommand({ command: "semgrep", args: ["scan", "--version", "--disable-version-check"], cwd: process.cwd(), timeoutMs: 10_000, maxOutputBytes: 4096 })).ok; }
   catch { return false; }

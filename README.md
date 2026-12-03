@@ -104,7 +104,7 @@ The MCP server exposes 13 tools. Three carry the workflow: `security_gate_check`
 
 Proven by automated tests on every change (`npm run check`):
 
-- Every bundled rule reports its vulnerable sample and stays silent on its safe sample, on the real Semgrep engine where it is installed.
+- Every bundled rule reports its vulnerable sample and stays silent on its safe sample, on the real Semgrep engine. CI installs Semgrep 1.176.1 for this, and the test run fails if the engine is missing.
 - Result states, coverage accounting, policy and receipt gating, workspace confinement, the pre-commit gate with real git commits, and reproducible packaging.
 
 Run for real on this repository during development: the code check, the dependency audit, the malicious-package lookups and the agent-setup check.
@@ -115,7 +115,6 @@ Not yet proven:
 - A real start of the lab, a real DeepSec review, or a real Shannon pentest. Their gating is tested against stand-ins only.
 - How often the rules misfire on real projects. The samples are small.
 - Windows. Development and CI use macOS and Linux.
-- CI does not install Semgrep yet, so the real-engine rule test runs only on a developer machine.
 
 ## Documentation
 
