@@ -6,7 +6,7 @@ A Cursor plugin that checks the code you just changed, explains what it found, a
 check → understand → fix → recheck
 ```
 
-> **Status: v0.4 development candidate.** The checks below are built and covered by automated tests. The plugin has not yet been validated inside a live Cursor session, and the three advanced actions (lab, AI review, pentest) have not completed a real run. The last tagged release is v0.3.2 on `main`. Details are in [What is and is not proven](#what-is-and-is-not-proven).
+> **Status: v0.4 development candidate.** The checks below are built and covered by automated tests. The plugin has not yet been validated inside a live Cursor session, and two of the three advanced actions (AI review, pentest) have not completed a real run. The last tagged release is v0.3.2 on `main`. Details are in [What is and is not proven](#what-is-and-is-not-proven).
 
 ## The loop
 
@@ -107,12 +107,12 @@ Proven by automated tests on every change (`npm run check`):
 - Every bundled rule reports its vulnerable sample and stays silent on its safe sample, on the real Semgrep engine. CI installs Semgrep 1.176.1 for this, and the test run fails if the engine is missing.
 - Result states, coverage accounting, policy and receipt gating, workspace confinement, the pre-commit gate with real git commits, and reproducible packaging.
 
-Run for real on this repository during development: the code check, the dependency audit, the malicious-package lookups and the agent-setup check.
+Run for real on this repository during development: the code check, the dependency audit, the malicious-package lookups and the agent-setup check. The scanner lab was started, checked and stopped for real once, on macOS arm64 ([details](docs/LAB.md)).
 
 Not yet proven:
 
 - The plugin loaded and used inside a live Cursor session.
-- A real start of the lab, a real DeepSec review, or a real Shannon pentest. Their gating is tested against stand-ins only.
+- A real DeepSec review or a real Shannon pentest. Their gating is tested against stand-ins only.
 - How often the rules misfire on real projects. The samples are small.
 - Windows. Development and CI use macOS and Linux.
 

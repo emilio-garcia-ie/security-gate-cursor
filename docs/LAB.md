@@ -7,7 +7,10 @@ by hand, away from your machine. It is off until a project opts in, and every
 start needs your approval in your own terminal.
 
 > **Status: experimental.** The gating below is covered by automated tests that
-> use a stand-in for `docker`. Security Gate has not validated a real start.
+> use a stand-in for `docker`. One real start, check and stop was run by hand on
+> 2026-12-03 (macOS arm64, Docker 29.10.1, Compose 5.8.1): both containers ran,
+> the workspace was read-only, no outside address or name could be reached, and
+> Semgrep 1.176.1 and Crucible 0.18.3 ran inside them. Other systems are untested.
 
 ## What must be true before the lab starts
 
@@ -47,6 +50,11 @@ Editing the Compose file or the image recipe invalidates outstanding receipts.
 
 ## Known limits
 
+- The processes inside the containers run as root. All capabilities are dropped,
+  new privileges are blocked and the root filesystem is read-only, but the
+  containers do not use an unprivileged user.
+- The tools keep their settings and logs in `/tmp` (`HOME=/tmp`), a 256 MB
+  in-memory folder that is lost when the lab stops.
 - The images are pinned for `linux/arm64` only (Apple Silicon and other arm64
   hosts).
 - The lab runs only from a source checkout. The packaged plugin does not ship

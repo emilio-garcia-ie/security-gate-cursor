@@ -3,8 +3,7 @@
 # Security Gate starts this file only through `lab_bootstrap` with action=start,
 # and only when the project policy allows `lab` and the user issued a one-time
 # receipt bound to a hash of this file and the Crucible image recipe. Editing
-# either invalidates outstanding receipts. A real container start is not yet
-# validated. Do not point LAB_WORKSPACE at production systems.
+# either invalidates outstanding receipts. Do not point LAB_WORKSPACE at production systems.
 #
 # macOS / Linux / Windows: LAB_WORKSPACE must be on a filesystem Docker is allowed to bind-mount
 # (on Windows, enable the drive in Docker Desktop → Settings → Resources → File sharing).
@@ -22,6 +21,9 @@ services:
     init: true
     command: ["sleep", "infinity"]
     working_dir: /workspace
+    # The root filesystem is read-only; the tools keep their settings and logs under HOME.
+    environment:
+      HOME: /tmp
     read_only: true
     cap_drop: ["ALL"]
     security_opt: ["no-new-privileges:true"]
@@ -45,6 +47,9 @@ services:
     init: true
     command: ["sleep", "infinity"]
     working_dir: /workspace
+    # The root filesystem is read-only; the tools keep their settings and logs under HOME.
+    environment:
+      HOME: /tmp
     read_only: true
     cap_drop: ["ALL"]
     security_opt: ["no-new-privileges:true"]

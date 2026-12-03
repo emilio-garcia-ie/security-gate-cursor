@@ -4,7 +4,7 @@ import { canonicalRoot, consumeAuthorizationReceipt, discoverVersion, labCompose
 const COMPOSE_FILE = "docker-compose.lab.yml";
 // The lab services sit behind a non-default profile so a bare `docker compose up` never starts them.
 const PROFILE = "unsupported-experimental";
-const LIMITATION = "The Semgrep image is pinned by digest and the Crucible image is built from a digest-pinned base with hashed packages, for linux/arm64 only. Starting pulls and builds through Docker. The containers are idle sandboxes with the workspace mounted read-only on a network with no outside access. A real start has not been validated by Security Gate's own tests.";
+const LIMITATION = "The Semgrep image is pinned by digest and the Crucible image is built from a digest-pinned base with hashed packages, for linux/arm64 only. Starting pulls and builds through Docker. The containers are idle sandboxes with the workspace mounted read-only on a network with no outside access. Security Gate's own tests use a stand-in for Docker; a real start was checked by hand on macOS arm64 only.";
 
 function installPlan() {
   return {
