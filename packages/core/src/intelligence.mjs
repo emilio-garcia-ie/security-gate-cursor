@@ -31,9 +31,17 @@ export function parseNpmPackageLock(lock) {
       }
     }
   }
-  const packages = [], skipped = [];
+  const packages = [], skipped = [], local = [];
+  // Declared npm workspaces: member folders and the links to them are the project's own code, not registry packages.
+  const memberPath = (value) => typeof value === "string" && /^[A-Za-z0-9@._-]+(\/[A-Za-z0-9@._-]+)*$/.test(value) && !value.split("/").some((part) => part === ".." || part === "." || part === "node_modules");
+  // Only folders the root declares as workspaces qualify; any other local link (for example file:) stays unsupported.
+  const declared = Array.isArray(lock.packages[""].workspaces) ? lock.packages[""].workspaces.filter((pattern) => typeof pattern === "string") : [];
+  const isDeclared = (location) => declared.some((pattern) => pattern === location ||
+    (pattern.endsWith("/*") && memberPath(pattern.slice(0, -2)) && location.startsWith(pattern.slice(0, -1)) && !location.slice(pattern.length - 1).includes("/")));
+  const members = new Set(records.filter(([location, entry]) => memberPath(location) && isDeclared(location) && isObject(entry) && !entry.link && entry.resolved === undefined).map(([location]) => location));
   for (const [location, entry] of records) {
     if (!location) continue;
+    if (members.has(location) || (isObject(entry) && entry.link === true && location.startsWith("node_modules/") && members.has(entry.resolved))) { local.push({ path: location }); continue; }
     const slotName = location.slice(location.lastIndexOf("node_modules/") + 13);
     const name = entry?.name ?? slotName;
     if (!isObject(entry) || !location.includes("node_modules/") || location.split("/").some((part) => part === ".." || part === "." || !part) || location.includes("\\") || entry.link || !validIdentity({ name, version: entry.version }) || (entry.resolved !== undefined && (typeof entry.resolved !== "string" || !entry.resolved.startsWith("https://")))) {
@@ -45,7 +53,7 @@ export function parseNpmPackageLock(lock) {
     if (!Object.hasOwn(lock.packages, "node_modules/" + name)) skipped.push({ path: "node_modules/" + name, reason: "declared_package_missing_from_lock" });
   }
   packages.sort((a, b) => compare(a.name, b.name) || compare(a.version, b.version) || compare(a.path, b.path));
-  return { state: skipped.length ? "partial" : packages.length ? "completed" : "not_run", packages, skipped };
+  return { state: skipped.length ? "partial" : packages.length ? "completed" : "not_run", packages, skipped, local };
 }
 
 export async function readNpmPackageLock(root) {

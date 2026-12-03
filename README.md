@@ -57,6 +57,7 @@ Teams and solo developers who use **Cursor** and want **layered guardrails**: ed
 
 - Cursor **rules** (`.mdc`), **hooks**, and a bundled **MCP server** (`mcp-server/index.mjs`) that wraps Tier-1 static paths and optional Tier-2/3 tools behind `handbrake_scan` and install plans.
 - Honest **scope** for intel (`intel_refresh` / `layer2_brief` — npm `package.json` + public KEV/OSV in the shipped MVP, not full multi-ecosystem SCA).
+- Optional **dependency checks** beside a code check (`dependencies: true`, network consent required): known advisories, packages reported as malware, recently published versions and an opt-in GuardDog scan. Each is a separate result; see `docs/CURRENT_WORKFLOW.md`.
 - **SETUP**, troubleshooting, and configuration maps linked from this README.
 
 **Does not cover (by design)**

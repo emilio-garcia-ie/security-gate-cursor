@@ -5,7 +5,7 @@ import { runCommand, redact, parseCommandJson } from "./execution.mjs";
 import { createPrivateTempDir, removePrivateTempDir, canonicalRoot } from "./paths.mjs";
 import { readConfinedFile, writeJsonAtomically } from "./storage.mjs";
 import { createResult, assertResult } from "./results.mjs";
-import { newRunId } from "./runs.mjs";
+import { newRunId, storeRun } from "./runs.mjs";
 import { isObject, parseNpmPackageLock } from "./intelligence.mjs";
 
 const levels = ["info", "low", "moderate", "high", "critical"];
@@ -91,7 +91,8 @@ async function prepare(root, temporary, ecosystem) {
     // An isolated cwd plus empty config files prevents project/user audit overrides.
     await fs.writeFile(path.join(temporary, "user.npmrc"), "");
     await fs.writeFile(path.join(temporary, "global.npmrc"), "");
-    return { command: "npm", expectedCount: lock.packages.length, args: ["audit", "--json", "--ignore-scripts", "--audit-level=info", "--include=dev", "--include=optional", "--include=peer", "--registry=https://registry.npmjs.org", "--userconfig=" + path.join(temporary, "user.npmrc"), "--globalconfig=" + path.join(temporary, "global.npmrc"), "--cache=" + path.join(temporary, "npm-cache")], destinations: ["registry.npmjs.org"] };
+    // npm counts workspace members and their links in its dependency total.
+    return { command: "npm", expectedCount: lock.packages.length + (lock.local?.length ?? 0), args: ["audit", "--json", "--ignore-scripts", "--audit-level=info", "--include=dev", "--include=optional", "--include=peer", "--registry=https://registry.npmjs.org", "--userconfig=" + path.join(temporary, "user.npmrc"), "--globalconfig=" + path.join(temporary, "global.npmrc"), "--cache=" + path.join(temporary, "npm-cache")], destinations: ["registry.npmjs.org"] };
   }
   if (ecosystem === "pip") {
     const requirements = await copy("requirements.txt");
@@ -140,6 +141,32 @@ export async function auditDependencies({ workspaceRoot, runner = runCommand, ou
   result.results = results;
   if (outputPath) await writeJsonAtomically(outputPath, result, { workspaceRoot: root, validate: assertResult });
   return result;
+}
+
+/**
+ * Run the audit beside a code check and return it as a separate, self-describing result.
+ * It never changes the code check's own state or verdict. Without network consent nothing is sent.
+ * @param {any} options
+ */
+export async function auditDependenciesForCheck({ workspaceRoot, networkAllowed = false, runner, signal } = {}) {
+  let audit;
+  try { audit = await auditDependencies({ workspaceRoot, networkAllowed: networkAllowed === true, ...(runner ? { runner } : {}), signal }); }
+  catch {
+    audit = createResult({ runId: newRunId(), state: "failed", scope: { kind: "dependencies" }, provenance: { network_authorized: networkAllowed === true, network_destinations: [] },
+      errors: [{ code: "audit_unavailable", message: "The dependency audit could not be prepared for this workspace." }] });
+  }
+  let stored = true;
+  try { await storeRun(workspaceRoot, audit); } catch { stored = false; }
+  return { run_id: audit.run_id, stored, state: audit.state, verdict: audit.verdict, coverage: audit.coverage, findings: audit.findings,
+    results: audit.results ?? [], errors: audit.errors, limitations: audit.limitations,
+    network_authorized: audit.provenance.network_authorized === true, network_destinations: audit.provenance.network_destinations ?? [],
+    note: "Advisories for declared dependencies only. Reachability is not assessed. Malicious packages are reported separately. A pass is not a guarantee." };
+}
+
+/** Exit code for a code check combined with optional dependency results: findings 1, anything incomplete 2. */
+export function combinedExitCode(check, ...extras) {
+  const code = (result) => result.state !== "completed" ? 2 : result.verdict === "findings" ? 1 : 0;
+  return Math.max(code(check), ...extras.map((extra) => !extra || extra.state === "not_run" ? 0 : code(extra)));
 }
 
 export function dependencyAuditExitCode(report) {

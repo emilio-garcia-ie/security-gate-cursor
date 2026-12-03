@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 import { checkWorkspace, recheckWorkspace, readRun } from "@security-gate/core/workflow";
 import { renderReport } from "@security-gate/core";
+import { auditDependenciesForCheck, combinedExitCode } from "@security-gate/core/dependency-audit";
+import { checkMaliciousPackagesForCheck } from "@security-gate/core/malicious-packages";
 import { issueAuthorizationReceipt, labComposeBinding, LAB_NETWORK_DESTINATIONS } from "@security-gate/core/authorization";
 import { createInterface } from "node:readline/promises";
 import path from "node:path";
@@ -11,7 +13,7 @@ import { readArtifact } from "../src/artifact.mjs";
 import { installCursor, upgradeCursor, repairCursor, uninstallCursor, recoverCursor } from "../src/lifecycle.mjs";
 
 function usage() {
-  return "Usage: security-gate <setup|upgrade|repair|uninstall|recover|doctor|check|recheck|report|authorize> [--json]\nSetup/upgrade/repair: --host cursor [--artifact PATH] [--install-root EXISTING_DIRECTORY] [--dry-run]\nUninstall: --host cursor [--install-root EXISTING_DIRECTORY] [--dry-run]\nRecover: --host cursor --transaction PATH [--install-root EXISTING_DIRECTORY] [--dry-run]\nDoctor: [--artifact PATH]. Check: [--scope changes|staged|workspace] [--workspace PATH]. Recheck/report: --run RUN_ID [--workspace PATH] [--format md|json|html].";
+  return "Usage: security-gate <setup|upgrade|repair|uninstall|recover|doctor|check|recheck|report|authorize> [--json]\nCheck/recheck: [--dependencies [--allow-network] [--guarddog]] also checks declared dependencies for advisories and malicious packages; it contacts outside services only with --allow-network.\nSetup/upgrade/repair: --host cursor [--artifact PATH] [--install-root EXISTING_DIRECTORY] [--dry-run]\nUninstall: --host cursor [--install-root EXISTING_DIRECTORY] [--dry-run]\nRecover: --host cursor --transaction PATH [--install-root EXISTING_DIRECTORY] [--dry-run]\nDoctor: [--artifact PATH]. Check: [--scope changes|staged|workspace] [--workspace PATH]. Recheck/report: --run RUN_ID [--workspace PATH] [--format md|json|html].";
 }
 
 function options(argv) {
@@ -20,7 +22,7 @@ function options(argv) {
     if (!argv[index].startsWith("--")) throw new Error("Unexpected positional argument.");
     const key = argv[index].slice(2);
     if (Object.hasOwn(parsed, key)) throw new Error(`Duplicate option --${key}.`);
-    if (["json", "dry-run"].includes(key)) { parsed[key] = true; continue; }
+    if (["json", "dry-run", "dependencies", "allow-network", "guarddog"].includes(key)) { parsed[key] = true; continue; }
     if (!["scope", "run", "format", "workspace", "kind", "operation", "target", "files", "provider", "network", "ttl", "disposable-target", "host", "artifact", "install-root", "transaction"].includes(key)) throw new Error(`Unknown option --${key}.`);
     const value = argv[index + 1];
     if (!value || value.startsWith("--")) throw new Error(`Missing value for --${key}.`);
@@ -28,11 +30,6 @@ function options(argv) {
     index += 1;
   }
   return parsed;
-}
-
-function exitFor(result) {
-  if (result.state !== "completed") return 2;
-  return result.verdict === "findings" ? 1 : 0;
 }
 
 const [command, ...argv] = process.argv.slice(2);
@@ -43,11 +40,18 @@ try {
     doctor: ["json", "artifact"], setup: ["json", "artifact", "host", "install-root", "dry-run"],
     upgrade: ["json", "artifact", "host", "install-root", "dry-run"], repair: ["json", "artifact", "host", "install-root", "dry-run"],
     uninstall: ["json", "host", "install-root", "dry-run"], recover: ["json", "host", "install-root", "dry-run", "transaction"],
-    check: ["json", "workspace", "scope"], recheck: ["json", "workspace", "run"], report: ["json", "workspace", "run", "format"],
+    check: ["json", "workspace", "scope", "dependencies", "allow-network", "guarddog"], recheck: ["json", "workspace", "run", "dependencies", "allow-network", "guarddog"], report: ["json", "workspace", "run", "format"],
     authorize: ["json", "workspace", "kind", "operation", "target", "files", "provider", "network", "ttl", "disposable-target"]
   };
   for (const key of Object.keys(args)) if (!commandOptions[command]?.includes(key)) throw new Error(`Option --${key} is not valid for ${command}.`);
   const workspaceRoot = args.workspace ?? process.cwd();
+  if ((args["allow-network"] || args.guarddog) && !args.dependencies) throw new Error("--allow-network and --guarddog apply only with --dependencies.");
+  // Optional and separate: the audit never changes the code check's own state or verdict.
+  const withDependencyAudit = async (result) => {
+    if (!args.dependencies) return;
+    result.dependency_audit = await auditDependenciesForCheck({ workspaceRoot, networkAllowed: args["allow-network"] === true });
+    result.malicious_packages = await checkMaliciousPackagesForCheck({ workspaceRoot, networkAllowed: args["allow-network"] === true, guarddog: args.guarddog === true });
+  };
   const defaultArtifact = typeof SECURITY_GATE_BUNDLED !== "undefined" && SECURITY_GATE_BUNDLED
     ? fileURLToPath(new URL("../../", import.meta.url)) : fileURLToPath(new URL("../../../dist/cursor/", import.meta.url));
   const bundledExecutable = async () => {
@@ -71,14 +75,16 @@ try {
     process.exitCode = ["ready", "dry_run", "uninstalled", "recovered"].includes(output.state) ? 0 : 2;
   } else if (command === "check") {
     const scope = args.scope ?? "changes";
-    const result = await checkWorkspace({ workspaceRoot, scope, executable: await bundledExecutable() });
+    const result = /** @type {any} */ (await checkWorkspace({ workspaceRoot, scope, executable: await bundledExecutable() }));
+    await withDependencyAudit(result);
     process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
-    process.exitCode = exitFor(result);
+    process.exitCode = combinedExitCode(result, result.dependency_audit, result.malicious_packages);
   } else if (command === "recheck") {
     if (!args.run) throw new Error("recheck requires --run RUN_ID.");
-    const result = await recheckWorkspace({ workspaceRoot, runId: args.run, executable: await bundledExecutable() });
+    const result = /** @type {any} */ (await recheckWorkspace({ workspaceRoot, runId: args.run, executable: await bundledExecutable() }));
+    await withDependencyAudit(result);
     process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
-    process.exitCode = exitFor(result);
+    process.exitCode = combinedExitCode(result, result.dependency_audit, result.malicious_packages);
   } else if (command === "report") {
     if (!args.run) throw new Error("report requires --run RUN_ID.");
     const format = args.format ?? "md";

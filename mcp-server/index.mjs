@@ -17,7 +17,7 @@ import { runShannonAction } from "./lib/shannon.mjs";
 import { runLlamaFirewallAction } from "./lib/llamafirewall-advisor.mjs";
 import { runSemgrepAction } from "./lib/semgrep-scan.mjs";
 import { runHandbrakeScan } from "./lib/handbrake.mjs";
-import { checkWorkspace, recheckWorkspace, readRun, renderReport, createJobManager, getReadiness, createResult, newRunId, resolveBundledSemgrep } from "@security-gate/core";
+import { auditDependenciesForCheck, checkMaliciousPackagesForCheck, checkWorkspace, recheckWorkspace, readRun, renderReport, createJobManager, getReadiness, createResult, newRunId, resolveBundledSemgrep } from "@security-gate/core";
 import { registerManagedJobTools } from "./lib/managed-jobs.mjs";
 import { registerIntelligenceTools } from "./lib/intelligence-tools.mjs";
 import { v2ResultOutput, v2ToolResponse } from "./lib/result-contract.mjs";
@@ -238,16 +238,26 @@ server.registerTool("security_gate_status", {
 
 server.registerTool("security_gate_check", {
   title: "Check code with Security Gate",
-  description: "Check changes, staged, or workspace scope locally. To recheck an existing run, supply recheck_of and omit scope; its path set and configuration are preserved. Empty scopes never broaden.",
-  inputSchema: { workspaceRoot: z.string().optional(), scope: z.enum(["changes", "staged", "workspace"]).optional(), recheck_of: z.string().min(1).max(128).optional() },
+  description: "Check changes, staged, or workspace scope locally. To recheck an existing run, supply recheck_of and omit scope; its path set and configuration are preserved. Empty scopes never broaden. Optional dependencies=true also checks declared dependencies and returns two separate results: dependency_audit (known advisories) and malicious_packages (packages reported as malware, plus versions published in the last few days). That sends package names and versions to advisory services, so it runs only with networkAllowed=true. Optional guarddog=true adds a heuristic GuardDog scan of direct npm dependencies; the user must have installed the pinned GuardDog version themselves.",
+  inputSchema: { workspaceRoot: z.string().optional(), scope: z.enum(["changes", "staged", "workspace"]).optional(), recheck_of: z.string().min(1).max(128).optional(),
+    dependencies: z.boolean().optional(), networkAllowed: z.literal(true).optional(), guarddog: z.boolean().optional(), min_age_days: z.number().int().min(1).max(90).optional() },
   outputSchema: v2ResultOutput
 }, async (args) => {
   if (args.recheck_of && args.scope) return v2ToolResponse(createResult({ runId: newRunId(), state: "blocked",
     errors: [{ code: "scope_override", message: "Recheck uses its stored scope. Omit scope or explicitly start a new check." }] }));
   try {
-    return v2ToolResponse(args.recheck_of
-      ? await recheckWorkspace({ workspaceRoot: await resolveWorkspaceRoot(args), runId: args.recheck_of, executable: SEMGREP_ENGINE.executable })
-      : await checkWorkspace({ workspaceRoot: await resolveWorkspaceRoot(args), scope: args.scope ?? "changes", executable: SEMGREP_ENGINE.executable }));
+    const workspaceRoot = await resolveWorkspaceRoot(args);
+    const result = args.recheck_of
+      ? await recheckWorkspace({ workspaceRoot, runId: args.recheck_of, executable: SEMGREP_ENGINE.executable })
+      : await checkWorkspace({ workspaceRoot, scope: args.scope ?? "changes", executable: SEMGREP_ENGINE.executable });
+    // Attached after the code run is stored: the audit is its own run and never alters the code verdict.
+    if ((args.guarddog === true || args.min_age_days !== undefined) && args.dependencies !== true) return v2ToolResponse(createResult({ runId: newRunId(), state: "blocked",
+      errors: [{ code: "dependencies_required", message: "guarddog and min_age_days apply only with dependencies=true." }] }));
+    if (args.dependencies === true) {
+      result.dependency_audit = await auditDependenciesForCheck({ workspaceRoot, networkAllowed: args.networkAllowed === true });
+      result.malicious_packages = await checkMaliciousPackagesForCheck({ workspaceRoot, networkAllowed: args.networkAllowed === true, guarddog: args.guarddog === true, ...(args.min_age_days ? { minAgeDays: args.min_age_days } : {}) });
+    }
+    return v2ToolResponse(result);
   } catch {
     return v2ToolResponse(createResult({ runId: newRunId(), state: "failed", errors: [{ code: "run_unavailable", message: "The workspace or stored run could not be safely accessed." }] }));
   }

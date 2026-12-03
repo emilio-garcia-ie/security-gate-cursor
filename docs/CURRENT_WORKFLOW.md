@@ -51,6 +51,33 @@ The legacy root command is now `npm run report:export -- --workspace /absolute/p
 
 Only `completed/pass` represents complete coverage with zero findings. `completed/findings` calls for review. `partial`, `failed`, `blocked`, `cancelled` and `not_run` remain inconclusive even with zero findings. A pass is not a security guarantee. Scan exits: 0 for pass, 1 for findings, 2 for inconclusive/failure. No automatic fixes, staging, dependency upgrades or suppression occur.
 
+### Optional dependency audit
+
+A check looks at your own code only. To also check declared dependencies for known advisories, ask for it explicitly:
+
+- MCP: `security_gate_check` with `dependencies: true` and `networkAllowed: true`.
+- Terminal: `security-gate check --dependencies --allow-network`.
+
+The audit sends package names and versions to the advisory service (`registry.npmjs.org` for npm), so without network consent it returns `blocked` and sends nothing. Its result is returned separately as `dependency_audit`, stored as its own run, and never changes the code check's state or verdict: a code `pass` beside dependency `findings` is two results, not one. The terminal exit code is 1 if either has findings and 2 if either is incomplete.
+
+Supported inputs: npm (`package-lock.json` v2/v3, including declared workspaces), Python (`requirements.txt` with exact pins, needs `pip-audit`) and Rust (`Cargo.lock`, needs `cargo-audit`). It reports advisories for declared dependencies only and does not assess reachability.
+
+### Malicious-package check
+
+The same request also returns `malicious_packages`, a third separate result with its own stored run. It covers npm (`package-lock.json` v2/v3) and combines three signals:
+
+| Signal | Source | Reported as |
+|---|---|---|
+| Known malware | OSV `MAL-` records (OpenSSF malicious-packages), sent to `api.osv.dev` | A `CRITICAL` finding. Reports withdrawn by their source are listed under `signals.withdrawn_reports` and are not findings. |
+| Recent release | Publish date from `api.deps.dev` | A signal, never a finding: versions published in the last 7 days are listed under `signals.recent_releases` (`min_age_days` changes the window, 1 to 90). |
+| Suspicious code | GuardDog, opt-in with `guarddog: true` or `--guarddog` | A finding that needs review. A package also reported as malware is marked `corroborated`. |
+
+GuardDog is Datadog's open-source scanner (Apache-2.0). Security Gate never installs it: install the exact pinned version yourself, for example `uv tool install guarddog==3.2.0`. Any other version, or none, runs no scan and leaves the result `partial`. It scans direct dependencies only (up to 25, within a time limit), downloads each from `registry.npmjs.org`, and reads the code inside GuardDog's own sandbox with a private home directory; packages are never installed or run.
+
+Read the result with these limits in mind: known-malware detection only covers packages someone already reported; GuardDog works by heuristics and flags legitimate build tools (in this repository it rates `esbuild` and `typescript` as suspicious because they spawn processes and download binaries); and none of the three signals shows that a package is safe.
+
+Files that no bundled rule applies to (documentation, configuration) are counted as `not_applicable` in coverage and named in the limitations. They are not failures and are not checked; a selection containing nothing the rules cover is `not_run`.
+
 ## Privacy and optional operations
 
 | Operation | Files and network | Current boundary |

@@ -9,12 +9,18 @@ export const v2ResultOutput = {
   scope: z.object({}).passthrough(),
   coverage: z.object({ requested: z.number().int().nonnegative(), scanned: z.number().int().nonnegative(), skipped: z.number().int().nonnegative(), not_applicable: z.number().int().nonnegative().optional(), errors: z.number().int().nonnegative() }),
   findings: z.array(z.unknown()), provenance: z.object({}).passthrough(),
-  limitations: z.array(z.string()), errors: z.array(z.unknown())
+  limitations: z.array(z.string()), errors: z.array(z.unknown()),
+  // Present only when the caller asked for a dependency audit; a separate result with its own state and verdict.
+  dependency_audit: z.object({ run_id: z.string(), state: z.enum(["completed", "partial", "failed", "blocked", "cancelled", "not_run"]),
+    verdict: z.enum(["pass", "findings", "unknown"]) }).passthrough().optional(),
+  // Present with dependency_audit: known malware, recent releases and, when asked, GuardDog. Also a separate result.
+  malicious_packages: z.object({ run_id: z.string(), state: z.enum(["completed", "partial", "failed", "blocked", "cancelled", "not_run"]),
+    verdict: z.enum(["pass", "findings", "unknown"]) }).passthrough().optional()
 };
 
 export function v2ToolResponse(result) {
   assertResult(result);
   z.object(v2ResultOutput).passthrough().parse(result);
   return { structuredContent: result, content: [/** @type {{ type: "text", text: string }} */ ({ type: "text", text: JSON.stringify(result, null, 2) })],
-    isError: ["failed", "partial", "blocked", "cancelled"].includes(result.state) };
+    isError: ["failed", "partial", "blocked", "cancelled"].includes(result.state) || [result.dependency_audit, result.malicious_packages].some((extra) => ["failed", "partial", "blocked", "cancelled"].includes(extra?.state)) };
 }
