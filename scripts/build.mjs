@@ -64,7 +64,8 @@ if (engineBundle) {
   engine = { platform: "darwin-arm64", root: "engines/semgrep-macos-arm64/payload", manifest: "engines/semgrep-macos-arm64/payload-manifest.json",
     manifest_file_sha256: sha256(sourceManifest), payload_manifest_sha256: payloadManifest.manifest_sha256 };
 } else {
-  await fs.rm(engineDestination, { recursive: true, force: true });
+  // Remove the parent too: an empty engines folder left by an earlier bundled build is outside the allowlist.
+  await fs.rm(path.dirname(engineDestination), { recursive: true, force: true });
 }
 await fs.writeFile("dist/cursor/artifact.json", JSON.stringify(engine ? { schema_version: 2, name: plugin.name, version: plugin.version, files, engine } : { schema_version: 1, name: plugin.name, version: plugin.version, files }, null, 2) + "\n");
 const artifact = await readArtifact("dist/cursor");

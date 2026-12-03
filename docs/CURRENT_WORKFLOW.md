@@ -28,7 +28,7 @@ The explicit artifact path above is for the development build in `dist/cli`. The
 
 ## In the application workspace
 
-After a host installation is independently validated, ask Cursor to “check my changes”. The included commands are `check-changes`, `recheck`, `show-report` and `doctor`. They use the application's workspace, not the plugin directory.
+After a host installation is independently validated, ask Cursor to “check my changes”. The included commands are `check-changes`, `check-dependencies`, `recheck`, `show-report` and `doctor`. They use the application's workspace, not the plugin directory.
 
 The packaged `mcp.json` gives the server Cursor's `${workspaceFolder}` value as `SECURITY_GATE_WORKSPACE`. This is the server's filesystem authority: the optional `workspaceRoot` argument exists for compatibility but must be an absolute path resolving to that same root (a symlink alias is accepted). It cannot select another repository. If the host does not supply a valid absolute workspace, workspace tools fail explicitly rather than falling back to the plugin directory or the server's current directory; `security_gate_status` remains available for diagnosis. A direct development launch must set the variable to the intended absolute application root.
 
