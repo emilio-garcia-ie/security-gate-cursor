@@ -1,5 +1,7 @@
 # Security Gate — Troubleshooting (MCP, hooks, smoke)
 
+> **Superseded.** This page was written for v0.3 and has not been updated for v0.4. Tool names, install steps and what runs by default have changed. Use the [README](../README.md) and the [current workflow](CURRENT_WORKFLOW.md) instead; where this page disagrees with them, it is out of date.
+
 Use this when something “should work” after [`SETUP.md`](../SETUP.md). Keep [`VIBECODER_QUICKSTART.md`](VIBECODER_QUICKSTART.md) open for the happy path; **install + demo route map:** [`DEMO_INSTALL_AND_RUNBOOK.md`](DEMO_INSTALL_AND_RUNBOOK.md). **Conceptual “why” questions** (not broken installs): [`FAQ.md`](FAQ.md).
 
 ---

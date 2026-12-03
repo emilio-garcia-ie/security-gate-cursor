@@ -1,5 +1,7 @@
 # LLM and API keys matrix (canonical)
 
+> **Superseded.** This page was written for v0.3 and has not been updated for v0.4. Tool names, install steps and what runs by default have changed. Use the [README](../README.md) and the [current workflow](CURRENT_WORKFLOW.md) instead; where this page disagrees with them, it is out of date.
+
 Security Gate’s **default GitHub-facing documentation is English**. This file is the single matrix for **which optional tool needs which credentials**. Env var names stay ASCII; never paste secrets into chat.
 
 | MCP tool | API key required? | Typical providers | Environment variables |

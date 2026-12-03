@@ -1,5 +1,7 @@
 # Security Gate — FAQ (conceptual)
 
+> **Superseded.** This page was written for v0.3 and has not been updated for v0.4. Tool names, install steps and what runs by default have changed. Use the [README](../README.md) and the [current workflow](CURRENT_WORKFLOW.md) instead; where this page disagrees with them, it is out of date.
+
 Short answers for **what this is and why it works this way**. If your MCP fails to start, a port is busy, or Semgrep errors out, use **[TROUBLESHOOTING.md](TROUBLESHOOTING.md)** instead (operational fixes).
 
 ---

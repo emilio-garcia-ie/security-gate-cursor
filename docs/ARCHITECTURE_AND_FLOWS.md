@@ -1,5 +1,7 @@
 # Security Gate — architecture, flows, and outputs
 
+> **Superseded.** This page was written for v0.3 and has not been updated for v0.4. Tool names, install steps and what runs by default have changed. Use the [README](../README.md) and the [current workflow](CURRENT_WORKFLOW.md) instead; where this page disagrees with them, it is out of date.
+
 **Audience:** anyone who read the [README](../README.md) and wants **diagrams**, **free vs paid paths**, and a **per-tool output** reference without opening the MCP source yet.  
 **Language:** English (canonical for GitHub).
 
