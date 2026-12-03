@@ -7,6 +7,9 @@ const capability = z.object({ available: z.boolean(), version: z.string().nullab
 const node = z.object({ version: z.string(), satisfies22: z.boolean() }).strict();
 const install = z.object({ commands: z.array(z.string()), limitation: z.string(), privacy: z.string().optional() }).strict();
 const discovery = { workspaceRoot: z.string(), readiness: z.literal("unverified"), limitation: z.string() };
+const job = z.object({ run_id: z.string(), state: z.enum(["running", "completed", "failed", "cancelled"]), reason: z.string().optional(),
+  exit_code: z.number().int().nullable().optional(), note: z.string().optional(), stdout_tail: z.string().optional(), stderr_tail: z.string().optional() }).strict();
+const run = { dry_run: z.literal(true).optional(), planned_command: z.array(z.string()).optional(), job: job.optional(), next_step: z.string().optional() };
 const common = { schema_version: z.literal("legacy-1"), ok: z.boolean(), action: z.string().optional(),
   state: z.enum(["completed", "blocked", "failed"]), verdict: z.literal("unknown"), blocked_reason: z.string().optional() };
 const fields = {
@@ -14,20 +17,21 @@ const fields = {
     status: z.object({ ...discovery, node, pnpm: capability,
       scaffold: z.object({ exists: z.boolean(), package_json: z.boolean(), env_file: z.boolean() }).strict(),
       credentials: z.literal("[REDACTED]") }).strict().optional(),
-    install_plan: install.optional(), findings_present: z.boolean().optional(), finding_files: z.array(z.string()).optional()
+    install_plan: install.optional(), findings_present: z.boolean().optional(), finding_files: z.array(z.string()).optional(),
+    ...run, files: z.array(z.string()).optional(), pinned: z.object({ package: z.string(), version: z.string(), integrity: z.string() }).strict().optional(),
+    exported: z.literal(true).optional(), report_dir: z.string().optional(), limitation: z.string().optional()
   },
   shannon_pentest: {
     status: z.object({ ...discovery, ok: z.boolean(), docker: capability, node, npx: capability, credentials: z.literal("[REDACTED]"),
       target: z.object({ ok: z.boolean(), reason: z.string(), host: z.string().optional(), scheme: z.string().optional() }).strict() }).strict().optional(),
     install_plan: install.optional(), report_dir: z.string().optional(), files: z.array(z.string()).optional(),
-    dry_run: z.literal(true).optional(), planned_command: z.array(z.string()).optional(), container_target: z.string().optional(),
+    ...run, container_target: z.string().optional(),
     pinned: z.object({ package: z.string(), version: z.string(), integrity: z.string(), worker_image: z.string() }).strict().optional(),
-    job: z.object({ run_id: z.string(), state: z.enum(["running", "completed", "failed", "cancelled"]), reason: z.string().optional(),
-      exit_code: z.number().int().nullable().optional(), stdout_tail: z.string().optional(), stderr_tail: z.string().optional() }).strict().optional(),
-    shannon_workspace: z.string().optional(), stopped: z.literal(true).optional(), next_step: z.string().optional(), limitation: z.string().optional()
+    shannon_workspace: z.string().optional(), stopped: z.literal(true).optional(), limitation: z.string().optional()
   },
   lab_bootstrap: { ...Object.fromEntries(Object.entries(discovery).map(([key, value]) => [key, value.optional()])),
-    docker: capability.optional(), python: capability.optional(), auto_start_performed: z.literal(false).optional(), install_plan: install.optional() },
+    docker: capability.optional(), python: capability.optional(), auto_start_performed: z.literal(false).optional(), install_plan: install.optional(),
+    ...run, compose_binding: z.string().optional(), network_destinations: z.array(z.string()).optional(), stopped: z.literal(true).optional() },
   llamafirewall_advisor: {
     status: z.object({ ...discovery, python: capability,
       agentic_signals: z.object({ agentic: z.boolean(), evidence: z.array(z.string()) }).strict(),

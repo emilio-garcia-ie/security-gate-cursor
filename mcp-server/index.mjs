@@ -25,15 +25,6 @@ import { registerLegacyTool } from "./lib/legacy-contract.mjs";
 import { loadWorkspaceAuthority, resolveAuthorizedWorkspace } from "./lib/workspace-authority.mjs";
 
 
-function advancedActionBlocked(action) {
-  return {
-    ok: false,
-    state: "blocked",
-    action,
-    blocked_reason: "This advanced action is disabled in this build. Only the Shannon pentest is wired to project policy and authorization receipts so far."
-  };
-}
-
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PLUGIN_ROOT = path.resolve(__dirname, "..");
 const DISTRIBUTION_ROOT = path.resolve(__dirname, "../..");
@@ -96,35 +87,32 @@ registerIntelligenceTools(server, { resolveWorkspaceRoot });
 
 legacyTool(
   "deepsec_review",
-  "Experimental DeepSec discovery only. Reads bounded local metadata and executable versions. Init and scan are disabled pending a pinned and validated authorization integration; arguments or receipts do not enable them in this build.",
+  "Tier 3 deep AI review through the pinned DeepSec release. scan runs only when .security-gate.json allows external_ai, the project's .deepsec scaffold resolves the pinned release, and a one-time receipt issued by the user in their own terminal matches these exact files, their current contents, the provider and the hosts. It starts a review of only those files and returns; it never reports a security verdict. DeepSec sends the files to the user's AI provider and costs money. Never ask for, create or guess a receipt.",
   {
     action: z
-      .enum(["status", "install_plan", "init", "scan", "report"])
+      .enum(["status", "install_plan", "init", "scan", "export", "report"])
       .optional()
       .default("status")
       .describe(
-        "status = discovery, not readiness; install_plan = limitations; report = local filenames only; init and scan = blocked"
+        "status = discovery, or the review job when run_id is given; install_plan = prerequisites; scan = start an authorized review of files; export = render existing findings locally; report = local filenames only; init = blocked, the user runs it"
       ),
     workspaceRoot: z
       .string()
       .optional()
       .describe("Optional absolute compatibility selector. It must match the host-configured workspace."),
-    limit: z
-      .number()
-      .int()
-      .positive()
-      .max(500)
-      .optional()
-      .describe("Files to include in `pnpm deepsec scan --limit`. Default 50 (calibration). Max 500.")
+    files: z.array(z.string()).max(50).optional().describe("Workspace-relative files to review. Must equal the receipt's file list."),
+    provider: z.string().optional().describe("AI provider name exactly as in the receipt, for example anthropic."),
+    network: z.array(z.string()).max(20).optional().describe("Provider host names exactly as in the receipt."),
+    receipt_id: z.string().optional().describe("One-time receipt ID printed by `security-gate authorize` in the user's own terminal."),
+    run_id: z.string().optional().describe("With action=status, the review job to read."),
+    max_minutes: z.number().int().min(1).max(120).optional().describe("Stop the review after this many minutes. Default 60."),
+    dryRun: z.boolean().optional().describe("When true with action=scan, returns the planned command without consuming a receipt or running anything."),
+    limit: z.number().int().positive().max(500).optional().describe("Deprecated and ignored. The receipt's file list is the limit.")
   },
   async (args) => {
     const workspaceRoot = await resolveWorkspaceRoot(args);
-    const action = args.action ?? "status";
-    const limit = args.limit;
-    const payload = ["status", "install_plan", "report"].includes(action)
-      ? await runDeepSecAction({ workspaceRoot, action, limit })
-      : advancedActionBlocked(action);
-    return payload;
+    return runDeepSecAction({ workspaceRoot, action: args.action ?? "status", files: args.files, provider: args.provider, network: args.network,
+      receiptId: args.receipt_id, runId: args.run_id, maxMinutes: args.max_minutes, dryRun: args.dryRun === true, jobManager });
   }
 );
 
@@ -211,14 +199,17 @@ legacyTool(
 
 legacyTool(
   "lab_bootstrap",
-  "Read-only optional lab discovery. Start, stop and auto-start are disabled pending trusted Compose policy, pinned images and authorized integration validation. No container mutation occurs through this tool in this build.",
+  "Optional scanner lab: two idle, least-privilege containers (Semgrep and Crucible) with the workspace mounted read-only on a network with no outside access. start runs only when .security-gate.json allows lab and a one-time receipt issued by the user in their own terminal matches the current Compose definition. Starting pulls and builds pinned images through Docker. Never ask for, create or guess a receipt.",
   {
     action: z
       .enum(["status", "start", "stop", "install_plan"])
       .optional()
       .default("status")
-      .describe("status = version discovery only; install_plan = prerequisites; start and stop = blocked"),
+      .describe("status = version discovery, or the start job when run_id is given; install_plan = prerequisites; start = authorized pull, build and start; stop = remove the lab containers"),
     workspaceRoot: z.string().optional().describe("Optional absolute compatibility selector. It must match the host-configured workspace."),
+    receipt_id: z.string().optional().describe("One-time receipt ID printed by `security-gate authorize --kind lab` in the user's own terminal."),
+    run_id: z.string().optional().describe("With action=status, the start job to read."),
+    dryRun: z.boolean().optional().describe("When true with action=start, returns the planned command without consuming a receipt or running anything."),
     autoStartIfReady: z
       .boolean()
       .optional()
@@ -226,12 +217,8 @@ legacyTool(
   },
   async (args) => {
     const workspaceRoot = await resolveWorkspaceRoot(args);
-    const action = args.action ?? "status";
-    const autoStartIfReady = args.autoStartIfReady === true;
-    const payload = (action === "status" && autoStartIfReady) || !["status", "install_plan"].includes(action)
-      ? advancedActionBlocked(action)
-      : await runLabAction({ repoRoot: PLUGIN_ROOT, workspaceRoot, action, autoStartIfReady: false });
-    return payload;
+    return runLabAction({ repoRoot: PLUGIN_ROOT, workspaceRoot, action: args.action ?? "status", autoStartIfReady: args.autoStartIfReady === true,
+      receiptId: args.receipt_id, runId: args.run_id, dryRun: args.dryRun === true, jobManager });
   }
 );
 

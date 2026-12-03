@@ -1,11 +1,10 @@
 # API Key Acquisition Guide (Multi-Provider)
 
-> **Historical vendor reference, not v0.4 activation guidance.** DeepSec,
-> Crucible, and Docker-lab execution are disabled in the current candidate
-> pending pinned provenance, authorization integration, and real validation.
-> Shannon is the exception: follow [Tier 2](TIER2_SHANNON.md), not the
-> workflows below. See [Current workflow](CURRENT_WORKFLOW.md) for supported
-> behavior.
+> **Historical vendor reference, not v0.4 activation guidance.** For Shannon,
+> DeepSec and the lab, follow [Tier 2](TIER2_SHANNON.md),
+> [Tier 3](TIER3_DEEPSEC.md) and [Lab](LAB.md), not the workflows below.
+> Crucible evaluation and LlamaFirewall remain advisory only. See
+> [Current workflow](CURRENT_WORKFLOW.md) for supported behavior.
 
 All URLs and products change over time—**verify in your browser** if a link fails.
 

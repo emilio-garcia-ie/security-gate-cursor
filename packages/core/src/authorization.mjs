@@ -18,6 +18,18 @@ function permits(policy, operation) {
   if (!Object.hasOwn(OPERATION_KINDS, operation)) throw new Error("Unsupported advanced operation.");
   return OPERATION_KINDS[operation].every((kind) => policy.advanced_actions[kind] === true);
 }
+/** Where `docker compose up --build` fetches the pinned Semgrep image, Python base image and hashed wheels. */
+export const LAB_NETWORK_DESTINATIONS = Object.freeze(["auth.docker.io", "files.pythonhosted.org", "production.cloudflare.docker.com", "pypi.org", "registry-1.docker.io"]);
+const LAB_DEFINITION_FILES = Object.freeze(["docker-compose.lab.yml", "docker/lab/crucible/Dockerfile", "docker/lab/crucible/requirements.lock"]);
+/** Hash the lab's Compose file and image recipe so a receipt cannot outlive an edit to either. */
+export async function labComposeBinding(pluginRoot) {
+  const hash = crypto.createHash("sha256");
+  for (const relative of LAB_DEFINITION_FILES) {
+    const bytes = await readConfinedFile(await canonicalRoot(pluginRoot), relative, { maxBytes: 1_000_000 });
+    hash.update(relative).update("\0").update(String(bytes.length)).update("\0").update(bytes);
+  }
+  return "lab-compose-sha256:" + hash.digest("hex");
+}
 export function validateProjectPolicy(value) {
   if (!isObject(value) || value.schema_version !== 1 || Object.keys(value).some((key) => !["schema_version", "advanced_actions"].includes(key)) || !isObject(value.advanced_actions) || Object.entries(value.advanced_actions).some(([key, enabled]) => !["dynamic", "external_ai", "lab"].includes(key) || typeof enabled !== "boolean")) throw new Error("Invalid project policy schema or unknown key.");
   return { policy: value, hash: digest(value) };
@@ -39,7 +51,13 @@ function stringList(value, maximum) {
 async function binding({ workspaceRoot, operation, target = null, fileManifest = [], provider = null, networkDestinations = [], disposableTarget = false }) {
   if (!Object.hasOwn(OPERATION_KINDS, operation)) throw new Error("Unsupported operation.");
   if (!stringList(fileManifest, 200) || !stringList(networkDestinations, 20)) throw new Error("Invalid file manifest or network destinations.");
-  if (operation.startsWith("lab_")) throw new Error("Lab receipts require a Compose policy implementation; lab mutations remain disabled.");
+  if (operation === "lab_stop") throw new Error("Stopping the lab reduces exposure and needs no receipt.");
+  if (operation === "lab_start") {
+    // The receipt is bound to the exact Compose definition the user reviewed, not to workspace files.
+    if (typeof target !== "string" || !/^lab-compose-sha256:[a-f0-9]{64}$/.test(target) || fileManifest.length || provider !== null || disposableTarget !== false ||
+      JSON.stringify([...networkDestinations].sort()) !== JSON.stringify(LAB_NETWORK_DESTINATIONS)) throw new Error("Lab receipts must bind the reviewed Compose definition and its exact image and package sources.");
+    return { workspace_root: workspaceRoot, operation, target, file_manifest: [], provider: null, network_destinations: [...LAB_NETWORK_DESTINATIONS], disposable_target: false };
+  }
   if (operation === "shannon_pentest") {
     loopbackTarget(target);
     if (disposableTarget !== true) throw new Error("An explicit disposable-target declaration is required.");
@@ -76,7 +94,9 @@ export async function issueAuthorizationReceipt({ ttlMs = 300000, isInteractive 
   if (!permits(policy.policy, input.operation)) throw new Error("Project policy does not permit this operation.");
   const bound = await binding({ ...input, workspaceRoot: root });
   if (await confirm({ ...bound, policy_hash: policy.hash, ttl_ms: ttlMs, cost: OPERATION_KINDS[input.operation].includes("external_ai") ? "External model charges are unknown and may be incurred." : "No external AI requested.",
-    disclosure: input.operation === "shannon_pentest" ? "Shannon runs real exploits against the target and sends repository source to the AI provider configured in Shannon. Security Gate cannot restrict which provider that is." : "Listed files are sent to the named provider.", host_approval_required: true }) !== true) throw new Error("Authorization was not confirmed.");
+    disclosure: input.operation === "shannon_pentest" ? "Shannon runs real exploits against the target and sends repository source to the AI provider configured in Shannon. Security Gate cannot restrict which provider that is."
+      : input.operation === "lab_start" ? "Docker pulls one pinned image, builds one image from a pinned base and hashed packages, and starts two idle containers with this workspace mounted read-only on a network with no outside access."
+        : "Listed files are sent to the named provider.", host_approval_required: true }) !== true) throw new Error("Authorization was not confirmed.");
   // Reject edits occurring while the user reviews the disclosure.
   if ((await readProjectPolicy(root)).hash !== policy.hash || stableJson(await binding({ ...input, workspaceRoot: root })) !== stableJson(bound)) throw new Error("Policy or source files changed during confirmation.");
   const issued = now();

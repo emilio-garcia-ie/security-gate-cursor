@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { checkWorkspace, recheckWorkspace, readRun } from "@security-gate/core/workflow";
 import { renderReport } from "@security-gate/core";
-import { issueAuthorizationReceipt } from "@security-gate/core/authorization";
+import { issueAuthorizationReceipt, labComposeBinding, LAB_NETWORK_DESTINATIONS } from "@security-gate/core/authorization";
 import { createInterface } from "node:readline/promises";
 import path from "node:path";
 import os from "node:os";
@@ -90,6 +90,12 @@ try {
     // For a pentest the only consented destination is the loopback target itself.
     if (operation === "shannon_pentest" && !args.network && args.target) {
       try { args.network = new URL(args.target).hostname.replace(/^\[|\]$/g, ""); } catch { /* Rejected with a clear message below. */ }
+    }
+    if (operation === "lab_start") {
+      if (args.target || args.network || args.files || args.provider) throw new Error("Lab authorization takes no --target, --network, --files or --provider; it binds the shipped Compose definition.");
+      try { args.target = await labComposeBinding(fileURLToPath(new URL("../../../", import.meta.url))); }
+      catch { throw new Error("The lab Compose definition is not available in this install. The lab runs only from a source checkout."); }
+      args.network = LAB_NETWORK_DESTINATIONS.join(",");
     }
     const { receipt, receiptPath } = await issueAuthorizationReceipt({
       workspaceRoot, operation, target: args.target ?? null, fileManifest: split(args.files), provider: args.provider ?? null,

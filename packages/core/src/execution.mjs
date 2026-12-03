@@ -13,6 +13,7 @@ import { spawn } from "node:child_process";
  * @property {string} [stdinData]
  * @property {boolean} [keepStdinOpen]
  * @property {boolean} [isolateProcessGroup]
+ * @property {boolean} [allowLongRunning] Opt in to the two-hour ceiling used by managed vendor jobs.
  * @property {(pid: number | undefined) => void} [onSpawn]
  * @property {(write: (data: string) => void) => void} [onInputReady]
  * @property {(chunk: Buffer) => void} [onStdout]
@@ -49,10 +50,12 @@ export class ExecutionError extends Error {
 }
 
 /** @param {CommandRequest} request */
-export async function runCommand({ command, args = [], cwd, env = {}, timeoutMs = 30_000, maxOutputBytes = 1_000_000, signal, killGraceMs = 250, stdinData, keepStdinOpen = false, isolateProcessGroup = true, onSpawn, onInputReady, onStdout }) {
+export async function runCommand({ command, args = [], cwd, env = {}, timeoutMs = 30_000, maxOutputBytes = 1_000_000, signal, killGraceMs = 250, stdinData, keepStdinOpen = false, isolateProcessGroup = true, allowLongRunning = false, onSpawn, onInputReady, onStdout }) {
   if (!command || typeof command !== "string") throw new ExecutionError("An executable command is required.");
   if (!Array.isArray(args) || args.some((arg) => typeof arg !== "string")) throw new ExecutionError("Arguments must be strings.");
-  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 300_000) throw new ExecutionError("Timeout must be between 1ms and 300000ms.");
+  if (typeof allowLongRunning !== "boolean") throw new ExecutionError("Invalid process supervision options.");
+  // Ordinary commands stay within five minutes. Only managed vendor jobs may opt in to two hours.
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > (allowLongRunning ? 7_210_000 : 300_000)) throw new ExecutionError("Timeout must be between 1ms and 300000ms.");
   if (!Number.isSafeInteger(maxOutputBytes) || maxOutputBytes < 1) throw new ExecutionError("maxOutputBytes must be positive.");
   if (stdinData !== undefined && (typeof stdinData !== "string" || Buffer.byteLength(stdinData) > 65_536)) throw new ExecutionError("Standard input must be a bounded string.");
   if (typeof isolateProcessGroup !== "boolean" || typeof keepStdinOpen !== "boolean" || (keepStdinOpen && stdinData === undefined)) throw new ExecutionError("Invalid process supervision options.");

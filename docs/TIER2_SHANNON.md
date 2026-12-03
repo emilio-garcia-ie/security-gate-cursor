@@ -79,4 +79,4 @@ If any check fails, nothing runs. The agent cannot create a receipt:
   `action: "stop"`.
 - The receipt is spent as soon as it is accepted. If a later step fails, issue a
   new one.
-- Tier 3 (DeepSec) and the Docker lab remain disabled.
+- Shannon is licensed AGPL-3.0. Security Gate runs it as a separate program and does not bundle or modify it. The September refactor marked this licence for owner review; that review is still open.

@@ -19,5 +19,5 @@ test("experimental lab cannot start by default and has least-privilege compose c
     assert.match(section, /read_only:\s*true/);
   }
   assert.match(compose, /networks:\n  lab:\n    driver: bridge\n    internal: true/);
-  assert.match(compose, /v0\.4 does not start this compose file/);
+  assert.match(compose, /only when the project policy allows `lab` and the user issued a one-time\n# receipt/);
 });

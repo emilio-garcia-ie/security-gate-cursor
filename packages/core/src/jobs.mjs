@@ -47,18 +47,18 @@ export function createJobManager() {
     if (record.run_id !== runId) throw new Error("Job identity mismatch.");
     return record;
   }
-  async function start({ workspaceRoot, operation, command, args = [], env = {}, timeoutMs = 30_000, maxOutputBytes = 32_000 }) {
+  async function start({ workspaceRoot, operation, command, args = [], env = {}, timeoutMs = 30_000, maxOutputBytes = 32_000, longRunning = false }) {
     if (closed) throw new Error("Job manager is closed.");
     if (process.platform === "win32") throw new Error("Managed jobs remain disabled on Windows until process-tree cleanup is validated.");
     if (owned.size >= 1000 || [...owned.values()].filter((entry) => !entry.settled).length >= 8) throw new Error("Managed job limit reached.");
     if (!/^[a-z][a-z0-9_-]{0,63}$/.test(operation ?? "") || typeof command !== "string" || !command ||
       !Array.isArray(args) || args.some((arg) => typeof arg !== "string") ||
-      !Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 290_000 ||
+      typeof longRunning !== "boolean" || !Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > (longRunning ? 7_200_000 : 290_000) ||
       !Number.isSafeInteger(maxOutputBytes) || maxOutputBytes < 1 || maxOutputBytes > 1_000_000 ||
       !env || typeof env !== "object" || Array.isArray(env) || Object.values(env).some((value) => typeof value !== "string")) throw new Error("Invalid bounded job request.");
     const root = await canonicalRoot(workspaceRoot);
     if (closed || owned.size >= 1000 || [...owned.values()].filter((entry) => !entry.settled).length >= 8) throw new Error("Job manager closed or at capacity.");
-    const request = JSON.stringify({ command, args, env, cwd: root, timeoutMs, maxOutputBytes }) + "\n";
+    const request = JSON.stringify({ command, args, env, cwd: root, timeoutMs, maxOutputBytes, longRunning }) + "\n";
     if (Buffer.byteLength(request) > 65_536) throw new Error("Job request exceeds input limit.");
     const record = { schema_version: "1", run_id: crypto.randomUUID(), state: "running", verdict: "unknown", operation,
       owner_pid: process.pid, owner_token: ownerToken, supervisor_pid: null, started_at: new Date().toISOString(),
@@ -75,7 +75,7 @@ export function createJobManager() {
       try {
         const execution = await runCommand({ command: process.execPath, args: [WORKER], cwd: root,
           stdinData: request, keepStdinOpen: true, signal: entry.controller.signal,
-          timeoutMs: timeoutMs + 5000, killGraceMs: 1000, maxOutputBytes: 200_000,
+          timeoutMs: timeoutMs + 5000, killGraceMs: 1000, maxOutputBytes: 200_000, allowLongRunning: longRunning,
           onSpawn: (pid) => {
             record.supervisor_pid = pid;
             pidWrite = save(root, { ...record }).catch(() => { entry.controller.abort(); });

@@ -25,7 +25,7 @@ try {
   });
   const execution = await runCommand({ command: request.command, args: request.args, cwd: request.cwd,
     env: request.env, timeoutMs: request.timeoutMs, maxOutputBytes: request.maxOutputBytes,
-    signal: controller.signal, isolateProcessGroup: false });
+    signal: controller.signal, isolateProcessGroup: false, allowLongRunning: request.longRunning === true });
   const output = { ok: execution.ok, exitCode: execution.exitCode, cancelled: execution.cancelled,
     timedOut: execution.timedOut, overflowed: execution.overflowed,
     stdout: execution.stdout.slice(0, 16000), stderr: execution.stderr.slice(0, 16000) };

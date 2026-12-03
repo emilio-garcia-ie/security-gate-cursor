@@ -1,15 +1,16 @@
-# Security Gate — unsupported experimental scanner lab (Semgrep + Crucible CLI)
+# Security Gate — optional experimental scanner lab (Semgrep + Crucible CLI)
 #
-# v0.4 does not start this compose file. It remains an experimental reference
-# pending pinned-image provenance, an authorized managed-job adapter, and a
-# real container validation. It is deliberately behind a non-default profile.
-# Do not point LAB_WORKSPACE at production systems; use disposable workspaces only.
+# Security Gate starts this file only through `lab_bootstrap` with action=start,
+# and only when the project policy allows `lab` and the user issued a one-time
+# receipt bound to a hash of this file and the Crucible image recipe. Editing
+# either invalidates outstanding receipts. A real container start is not yet
+# validated. Do not point LAB_WORKSPACE at production systems.
 #
 # macOS / Linux / Windows: LAB_WORKSPACE must be on a filesystem Docker is allowed to bind-mount
 # (on Windows, enable the drive in Docker Desktop → Settings → Resources → File sharing).
 #
-# An explicit `--profile unsupported-experimental` is required even for local
-# experiments. This does not authorize a dynamic or external-AI action.
+# The services sit behind a non-default profile, so a bare `docker compose up`
+# starts nothing. Starting the lab does not authorize a dynamic or external-AI action.
 
 name: security-gate-lab
 
