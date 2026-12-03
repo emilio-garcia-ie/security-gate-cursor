@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { scanWithSemgrep } from "../src/semgrep.mjs";
+import { scanWithSemgrep, rulesetExtensions } from "../src/semgrep.mjs";
 import { checkWorkspace } from "../src/workflow.mjs";
 import { createResult } from "../src/results.mjs";
 import { createPrivateTempDir, removePrivateTempDir } from "../src/paths.mjs";
@@ -85,4 +85,57 @@ test("scanner parses structured bytes before redacting extracted messages and ne
     assert.match(result.findings[0].message, /REDACTED/);
     assert.doesNotMatch(JSON.stringify(result), /private-fixture-value|fixture-token/);
   } finally { await removePrivateTempDir(root); }
+});
+
+test("files no bundled rule applies to are disclosed as not applicable, not as failures", async () => {
+  const result = await scan(payload(), 0, ["app.js", "README.md", "config.json"]);
+  assert.equal(result.state, "completed");
+  assert.equal(result.verdict, "pass");
+  assert.deepEqual(result.coverage, { requested: 3, scanned: 1, skipped: 0, not_applicable: 2, errors: 0 });
+  assert.deepEqual(result.scope.not_applicable_paths, ["README.md", "config.json"]);
+  assert.match(result.limitations.join(" "), /2 selected file\(s\) are in no language/);
+});
+
+test("an unscanned code file is still a failure even beside not-applicable files", async () => {
+  const result = await scan(payload(), 0, ["app.js", "other.mjs", "README.md"]);
+  assert.equal(result.state, "partial");
+  assert.equal(result.verdict, "unknown");
+  assert.deepEqual(result.coverage, { requested: 3, scanned: 1, skipped: 1, not_applicable: 1, errors: 1 });
+});
+
+test("a selection with nothing the rules cover is not run, never a pass", async () => {
+  const result = await scan(payload([]), 0, ["README.md", "notes.txt"]);
+  assert.equal(result.state, "not_run");
+  assert.equal(result.verdict, "unknown");
+  assert.equal(result.coverage.not_applicable, 2);
+  assert.equal(result.errors.length, 0);
+});
+
+test("an unscanned extensionless script counts as a failure, a plain extensionless file does not", async () => {
+  const root = await createPrivateTempDir();
+  try {
+    await fs.writeFile(path.join(root, "app.js"), "const a = 1;\n");
+    await fs.writeFile(path.join(root, "tool"), "#!/usr/bin/env python3\nprint(1)\n");
+    await fs.writeFile(path.join(root, "LICENSE"), "Text\n");
+    const run = (requestedPaths) => scanWithSemgrep({ runId: "coverage-fixture", root, requestedPaths,
+      runner: async () => ({ exitCode: 0, stdout: JSON.stringify(payload()), stderr: "" }) });
+    assert.equal((await run(["app.js", "LICENSE"])).verdict, "pass");
+    const script = await run(["app.js", "tool"]);
+    assert.equal(script.state, "partial");
+    assert.equal(script.coverage.skipped, 1);
+    assert.equal((await run(["app.js", "missing"])).state, "partial");
+  } finally { await removePrivateTempDir(root); }
+});
+
+test("a ruleset whose languages cannot be established makes nothing not applicable", () => {
+  assert.deepEqual([...rulesetExtensions("rules:\n  - id: a\n    languages: [python]\n")], [".py", ".pyi"]);
+  assert.equal(rulesetExtensions("rules:\n  - id: a\n    languages: [generic]\n"), null);
+  assert.equal(rulesetExtensions("rules:\n  - id: a\n    languages:\n      - python\n"), null);
+  assert.equal(rulesetExtensions("rules:\n  - id: a\n    languages: [python]\n  - id: b\n"), null);
+  assert.equal(rulesetExtensions("rules: []\n"), null);
+});
+
+test("a completed result cannot claim a pass with nothing scanned", () => {
+  assert.throws(() => createResult({ runId: "x", state: "completed", coverage: { requested: 2, scanned: 0, not_applicable: 2 } }));
+  assert.throws(() => createResult({ runId: "x", state: "partial", coverage: { requested: 3, scanned: 1, skipped: 1 } }));
 });

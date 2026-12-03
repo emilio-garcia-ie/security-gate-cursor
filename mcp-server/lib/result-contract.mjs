@@ -7,7 +7,7 @@ export const v2ResultOutput = {
   verdict: z.enum(["pass", "findings", "unknown"]),
   started_at: z.string(), completed_at: z.string(),
   scope: z.object({}).passthrough(),
-  coverage: z.object({ requested: z.number().int().nonnegative(), scanned: z.number().int().nonnegative(), skipped: z.number().int().nonnegative(), errors: z.number().int().nonnegative() }),
+  coverage: z.object({ requested: z.number().int().nonnegative(), scanned: z.number().int().nonnegative(), skipped: z.number().int().nonnegative(), not_applicable: z.number().int().nonnegative().optional(), errors: z.number().int().nonnegative() }),
   findings: z.array(z.unknown()), provenance: z.object({}).passthrough(),
   limitations: z.array(z.string()), errors: z.array(z.unknown())
 };

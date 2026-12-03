@@ -46,7 +46,7 @@ export async function checkWorkspace({ workspaceRoot, scope = "changes", scanner
       result = await scanner({ runId, root: materialized.root, requestedPaths: evidence.selected_paths, executable, networkAllowed });
       assertResult(result);
       if (result.run_id !== runId || result.coverage.requested !== materialized.selected.length) throw new Error("Scanner scope evidence mismatch.");
-      result.scope = evidence;
+      result.scope = { ...evidence, not_applicable_paths: Array.isArray(result.scope?.not_applicable_paths) ? result.scope.not_applicable_paths : [] };
       if (skippedCount) {
         result.coverage.requested += skippedCount;
         result.coverage.skipped += skippedCount;
