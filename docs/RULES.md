@@ -2,7 +2,7 @@
 
 Security Gate ships its own Semgrep ruleset in `packages/core/rules/default.yml`. The rules were written for this project; no third-party rules are bundled. They run locally with the network disabled, so no code leaves the machine.
 
-There are 51 rules. Secret rules read every selected text file. The other rules cover JavaScript, TypeScript, Python, Go, PHP, Java, Dockerfiles and GitHub Actions workflows.
+There are 59 rules. Secret rules read every selected text file. The other rules cover JavaScript, TypeScript, Python (including code that calls a language model), Go, PHP, Java, Dockerfiles and GitHub Actions workflows.
 
 ## What the rules look for
 
@@ -50,6 +50,17 @@ There are 51 rules. Secret rules read every selected text file. The other rules 
 | `py-debug-server` | WARNING | CWE-489 | A web server started in debug mode lets anyone who can reach it run code. |
 | `py-request-to-command` (follows request data) | ERROR | CWE-78 | Data from the request reaches a command or code execution call. |
 | `py-request-to-file-path` (follows request data) | ERROR | CWE-22 | Data from the request is used as a file path. |
+
+### Code that calls a language model (JavaScript, TypeScript and Python)
+
+Each rule exists twice, as `js-…` for JavaScript and TypeScript and `py-…` for Python.
+
+| Rule | Severity | Weakness | Looks for |
+|---|---|---|---|
+| `js-llm-output-to-code`, `py-llm-output-to-code` (follows model output) | ERROR | CWE-94 | Text returned by a model reaches `eval`/`exec`, a shell command or the text of an SQL query. |
+| `js-request-to-system-prompt`, `py-request-to-system-prompt` (follows request data) | WARNING | CWE-1427 | Data from the request is placed in the model's system prompt, so the sender can rewrite its instructions. |
+| `js-llm-tool-runs-command`, `py-llm-tool-runs-command` | ERROR | CWE-78 | A tool the model can call builds a command or code from its arguments instead of running a fixed program. |
+| `js-llm-tool-opens-path`, `py-llm-tool-opens-path` | WARNING | CWE-22 | A tool the model can call opens a file at a path from its arguments, with no check that the path stays inside an allowed folder. |
 
 ### Go
 
@@ -119,6 +130,8 @@ Because the secret rules read every text file, a check with this ruleset has no 
 - A pass means none of these patterns matched in the covered files. It is not a security guarantee.
 - The rules do not follow data across functions or files, do not know your framework's built-in protections, and cover only the patterns listed above.
 - Secret detection matches a few well-known credential formats, private-key blocks, secret-named values in `.env` files, and assignments to names such as `api_key`, `secret` or `token` in JavaScript, TypeScript and Python. Other secrets are not detected.
+- The language-model rules recognise a fixed set of APIs: model calls through the OpenAI, Anthropic and Google SDKs, the Vercel AI SDK and LangChain-style `invoke` on a variable whose name suggests a model; tools declared with `@tool`, `@function_tool`, `@<server>.tool`, the AI SDK's `tool({ execute })`, MCP `server.tool`/`registerTool` and LangChain's `DynamicTool`. Other frameworks are not recognised.
+- The tool rules do not judge whether a check is sufficient: the path rule is silenced by any `startswith`/`startsWith`, `is_relative_to` or `commonpath` test in the handler, and the command rule accepts any fixed program with arguments passed as a list. They do not detect a tool that returns another user's data because it trusts an identifier chosen by the model.
 - The Dockerfile "runs as root" rule only reports an explicit `USER root` that is never changed afterwards. An image with no `USER` line at all also runs as root and is not reported.
 - The "unpinned action" rule reports third-party actions only; `actions/*` and `github/*` are not reported.
 

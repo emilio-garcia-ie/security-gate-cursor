@@ -844,3 +844,322 @@ rules:
       - pattern: new FileReader(...)
       - pattern: Paths.get(...)
       - pattern: Files.readAllBytes(...)
+
+  # --- Code that calls a language model (JavaScript, TypeScript, Python) ---
+
+  - id: security-gate-py-llm-output-to-code
+    languages: [python]
+    severity: ERROR
+    message: Text returned by a language model reaches a code, command or SQL execution call. Anyone who can influence the prompt, including through a document or web page the model reads, can make it run their own code. Treat model output as untrusted input and never execute it; map it to a fixed list of actions instead.
+    metadata:
+      category: llm-output-handling
+      cwe: CWE-94
+      owasp_llm: LLM05
+    mode: taint
+    pattern-sources:
+      - pattern: $C.chat.completions.create(...)
+      - pattern: $C.completions.create(...)
+      - pattern: $C.messages.create(...)
+      - pattern: $C.responses.create(...)
+      - pattern: $C.generate_content(...)
+      - patterns:
+          - pattern-either:
+              - pattern: $LLM.invoke(...)
+              - pattern: $LLM.ainvoke(...)
+              - pattern: $LLM.predict(...)
+              - pattern: $LLM.run(...)
+              - pattern: $LLM.complete(...)
+              - pattern: $LLM.chat(...)
+          - metavariable-regex:
+              metavariable: $LLM
+              regex: (?i).*(llm|model|chain|agent|openai|anthropic|claude|gpt|gemini|ollama).*
+    pattern-sinks:
+      - pattern: eval(...)
+      - pattern: exec(...)
+      - pattern: os.system(...)
+      - pattern: os.popen(...)
+      - pattern: subprocess.$RUN(...)
+      - patterns:
+          - pattern-either:
+              - pattern: $DB.execute($QUERY, ...)
+              - pattern: $DB.executescript($QUERY, ...)
+          - focus-metavariable: $QUERY
+
+  - id: security-gate-js-llm-output-to-code
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Text returned by a language model reaches a code, command or SQL execution call. Anyone who can influence the prompt, including through a document or web page the model reads, can make it run their own code. Treat model output as untrusted input and never execute it; map it to a fixed list of actions instead.
+    metadata:
+      category: llm-output-handling
+      cwe: CWE-94
+      owasp_llm: LLM05
+    mode: taint
+    pattern-sources:
+      - pattern: $C.chat.completions.create(...)
+      - pattern: $C.completions.create(...)
+      - pattern: $C.messages.create(...)
+      - pattern: $C.responses.create(...)
+      - pattern: $C.generateContent(...)
+      - pattern: generateText(...)
+      - pattern: generateObject(...)
+      - pattern: streamText(...)
+      - patterns:
+          - pattern-either:
+              - pattern: $LLM.invoke(...)
+              - pattern: $LLM.call(...)
+              - pattern: $LLM.predict(...)
+              - pattern: $LLM.complete(...)
+              - pattern: $LLM.chat(...)
+          - metavariable-regex:
+              metavariable: $LLM
+              regex: (?i).*(llm|model|chain|agent|openai|anthropic|claude|gpt|gemini|ollama).*
+    pattern-sinks:
+      - pattern: eval(...)
+      - pattern: new Function(...)
+      - pattern: exec(...)
+      - pattern: execSync(...)
+      - pattern: child_process.exec(...)
+      - pattern: $CP.execSync(...)
+      - pattern: spawn(...)
+      - pattern: $CP.spawn(...)
+      - pattern: vm.runInNewContext(...)
+      - pattern: vm.runInThisContext(...)
+      - patterns:
+          - pattern-either:
+              - pattern: $DB.query($QUERY, ...)
+              - pattern: $DB.execute($QUERY, ...)
+              - pattern: $DB.raw($QUERY, ...)
+          - focus-metavariable: $QUERY
+
+  - id: security-gate-py-request-to-system-prompt
+    languages: [python]
+    severity: WARNING
+    message: Data from the request is placed in the system prompt of a language model. The sender can rewrite the model's instructions (prompt injection). Keep the system prompt fixed and pass user text only as a user message.
+    metadata:
+      category: prompt-injection
+      cwe: CWE-1427
+      owasp_llm: LLM01
+    mode: taint
+    pattern-sources:
+      - pattern: request.args
+      - pattern: request.form
+      - pattern: request.values
+      - pattern: request.json
+      - pattern: request.data
+      - pattern: request.GET
+      - pattern: request.POST
+      - pattern: request.get_json(...)
+    pattern-sinks:
+      - patterns:
+          - pattern: |
+              {..., "role": "system", ..., "content": $PROMPT, ...}
+          - focus-metavariable: $PROMPT
+      - patterns:
+          - pattern: |
+              {..., "content": $PROMPT, ..., "role": "system", ...}
+          - focus-metavariable: $PROMPT
+      - patterns:
+          - pattern-either:
+              - pattern: $F(..., system=$PROMPT, ...)
+              - pattern: $F(..., instructions=$PROMPT, ...)
+              - pattern: $F(..., system_instruction=$PROMPT, ...)
+              - pattern: $F(..., system_prompt=$PROMPT, ...)
+              - pattern: SystemMessage($PROMPT, ...)
+              - pattern: SystemMessage(..., content=$PROMPT, ...)
+          - focus-metavariable: $PROMPT
+
+  - id: security-gate-js-request-to-system-prompt
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: Data from the request is placed in the system prompt of a language model. The sender can rewrite the model's instructions (prompt injection). Keep the system prompt fixed and pass user text only as a user message.
+    metadata:
+      category: prompt-injection
+      cwe: CWE-1427
+      owasp_llm: LLM01
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.query
+              - pattern: $REQ.params
+              - pattern: $REQ.body
+              - pattern: $REQ.headers
+              - pattern: $REQ.cookies
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request)$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: '({..., role: "system", ..., content: $PROMPT, ...})'
+              - pattern: '({..., content: $PROMPT, ..., role: "system", ...})'
+              - pattern: '$F({..., system: $PROMPT, ...})'
+              - pattern: '$F({..., instructions: $PROMPT, ...})'
+              - pattern: '$F({..., systemInstruction: $PROMPT, ...})'
+              - pattern: new SystemMessage($PROMPT, ...)
+          - focus-metavariable: $PROMPT
+
+  - id: security-gate-py-llm-tool-runs-command
+    languages: [python]
+    severity: ERROR
+    message: A tool that a language model can call builds a command or code from its arguments. The model chooses those arguments, and a prompt injection can choose them for it. Run a fixed program with arguments passed as a list, and accept only values from a fixed list.
+    metadata:
+      category: llm-tool-permissions
+      cwe: CWE-78
+      owasp_llm: LLM06
+    patterns:
+      - pattern-either:
+          - pattern-inside: |
+              @tool
+              def $TOOL(...):
+                  ...
+          - pattern-inside: |
+              @tool(...)
+              def $TOOL(...):
+                  ...
+          - pattern-inside: |
+              @function_tool
+              def $TOOL(...):
+                  ...
+          - pattern-inside: |
+              @$SERVER.tool(...)
+              def $TOOL(...):
+                  ...
+          - pattern-inside: |
+              @$SERVER.tool
+              def $TOOL(...):
+                  ...
+      - pattern-either:
+          - pattern: os.system($CMD)
+          - pattern: os.popen($CMD, ...)
+          - pattern: eval($CMD, ...)
+          - pattern: exec($CMD, ...)
+          - pattern: subprocess.$RUN($CMD, ...)
+      - pattern-not: $CALL("...", ...)
+      - pattern-not: 'subprocess.$RUN([...], ...)'
+
+  - id: security-gate-js-llm-tool-runs-command
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: A tool that a language model can call builds a command or code from its arguments. The model chooses those arguments, and a prompt injection can choose them for it. Run a fixed program with arguments passed as a list, and accept only values from a fixed list.
+    metadata:
+      category: llm-tool-permissions
+      cwe: CWE-78
+      owasp_llm: LLM06
+    patterns:
+      - pattern-either:
+          - pattern-inside: 'tool({..., execute: $HANDLER, ...})'
+          - pattern-inside: $SERVER.tool(..., $HANDLER)
+          - pattern-inside: $SERVER.registerTool(..., $HANDLER)
+          - pattern-inside: 'new DynamicTool({..., func: $HANDLER, ...})'
+          - pattern-inside: 'new DynamicStructuredTool({..., func: $HANDLER, ...})'
+      - pattern-either:
+          - pattern: exec($CMD, ...)
+          - pattern: execSync($CMD, ...)
+          - pattern: child_process.exec($CMD, ...)
+          - pattern: $CP.execSync($CMD, ...)
+          - pattern: eval($CMD)
+          - pattern: new Function(..., $CMD)
+          - pattern: 'spawn($CMD, ..., {..., shell: true, ...})'
+          - pattern: '$CP.spawn($CMD, ..., {..., shell: true, ...})'
+      - pattern-not: $CALL("...", ...)
+      - pattern-not: $OBJ.$CALL("...", ...)
+      - pattern-not: new Function("...")
+
+  - id: security-gate-py-llm-tool-opens-path
+    languages: [python]
+    severity: WARNING
+    message: A tool that a language model can call opens a file at a path taken from its arguments, with no check that the path stays inside an allowed folder. A prompt injection can make the model read or overwrite other files. Resolve the path and confirm it is inside the intended folder first.
+    metadata:
+      category: llm-tool-permissions
+      cwe: CWE-22
+      owasp_llm: LLM06
+    patterns:
+      - pattern-either:
+          - pattern-inside: |
+              @tool
+              def $TOOL(...):
+                  ...
+          - pattern-inside: |
+              @tool(...)
+              def $TOOL(...):
+                  ...
+          - pattern-inside: |
+              @function_tool
+              def $TOOL(...):
+                  ...
+          - pattern-inside: |
+              @$SERVER.tool(...)
+              def $TOOL(...):
+                  ...
+          - pattern-inside: |
+              @$SERVER.tool
+              def $TOOL(...):
+                  ...
+      - pattern-either:
+          - pattern: open($PATH, ...)
+          - pattern: Path($PATH).$READ(...)
+          - pattern: pathlib.Path($PATH).$READ(...)
+          - pattern: os.remove($PATH)
+          - pattern: shutil.rmtree($PATH, ...)
+      - pattern-not: open("...", ...)
+      - pattern-not: Path("...").$READ(...)
+      - pattern-not-inside: |
+          def $TOOL(...):
+              ...
+              if <... $CHECKED.is_relative_to(...) ...>:
+                  ...
+              ...
+      - pattern-not-inside: |
+          def $TOOL(...):
+              ...
+              if <... $CHECKED.startswith(...) ...>:
+                  ...
+              ...
+      - pattern-not-inside: |
+          def $TOOL(...):
+              ...
+              if <... os.path.commonpath(...) ...>:
+                  ...
+              ...
+
+  - id: security-gate-js-llm-tool-opens-path
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: A tool that a language model can call opens a file at a path taken from its arguments, with no check that the path stays inside an allowed folder. A prompt injection can make the model read or overwrite other files. Resolve the path and confirm it is inside the intended folder first.
+    metadata:
+      category: llm-tool-permissions
+      cwe: CWE-22
+      owasp_llm: LLM06
+    patterns:
+      - pattern-either:
+          - pattern-inside: 'tool({..., execute: $HANDLER, ...})'
+          - pattern-inside: $SERVER.tool(..., $HANDLER)
+          - pattern-inside: $SERVER.registerTool(..., $HANDLER)
+          - pattern-inside: 'new DynamicTool({..., func: $HANDLER, ...})'
+          - pattern-inside: 'new DynamicStructuredTool({..., func: $HANDLER, ...})'
+      - pattern-either:
+          - pattern: $FS.readFile($PATH, ...)
+          - pattern: $FS.readFileSync($PATH, ...)
+          - pattern: $FS.writeFile($PATH, ...)
+          - pattern: $FS.writeFileSync($PATH, ...)
+          - pattern: $FS.unlink($PATH, ...)
+          - pattern: $FS.rm($PATH, ...)
+          - pattern: readFile($PATH, ...)
+          - pattern: readFileSync($PATH, ...)
+          - pattern: writeFile($PATH, ...)
+          - pattern: writeFileSync($PATH, ...)
+      - pattern-not: $CALL("...", ...)
+      - pattern-not: $OBJ.$CALL("...", ...)
+      - pattern-not-inside: |
+          (...) => {
+            ...
+            if (<... $CHECKED.startsWith(...) ...>) ...
+            ...
+          }
+      - pattern-not-inside: |
+          function $NAME(...) {
+            ...
+            if (<... $CHECKED.startsWith(...) ...>) ...
+            ...
+          }
