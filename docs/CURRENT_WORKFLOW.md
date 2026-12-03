@@ -78,7 +78,7 @@ Read the result with these limits in mind: known-malware detection only covers p
 
 The bundled ruleset and what each rule looks for are listed in [RULES.md](RULES.md).
 
-Files that no bundled rule applies to (documentation, configuration) are counted as `not_applicable` in coverage and named in the limitations. They are not failures and are not checked; a selection containing nothing the rules cover is `not_run`.
+The bundled secret rules read every selected text file, so with the bundled ruleset every selected text file is scanned and one the engine did not scan is a failure. (With a ruleset that has only language rules, files no rule applies to are counted as `not_applicable`, and a selection containing nothing the rules cover is `not_run`.)
 
 ## Privacy and optional operations
 

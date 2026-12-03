@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { scanWithSemgrep, rulesetExtensions } from "../src/semgrep.mjs";
 import { checkWorkspace } from "../src/workflow.mjs";
 import { createResult } from "../src/results.mjs";
@@ -10,8 +11,10 @@ import { runCommand } from "../src/execution.mjs";
 
 const finding = { check_id: "fixture.rule", path: "app.js", start: { line: 1 }, extra: { message: "Fixture finding", severity: "WARNING" } };
 const payload = (scanned = ["app.js"], results = []) => ({ results, errors: [], paths: { scanned } });
+// The bundled ruleset reads every file, so these tests use a code-only ruleset to exercise "not applicable".
+const CODE_ONLY_RULES = fileURLToPath(new URL("./fixtures/code-only-rules.yml", import.meta.url));
 async function scan(output, exitCode = 0, requestedPaths = ["app.js"]) {
-  return scanWithSemgrep({ runId: "coverage-fixture", root: "/private/tmp", requestedPaths,
+  return scanWithSemgrep({ runId: "coverage-fixture", root: "/private/tmp", requestedPaths, config: CODE_ONLY_RULES,
     runner: async () => ({ exitCode, stdout: JSON.stringify(output), stderr: "" }) });
 }
 
@@ -117,7 +120,7 @@ test("an unscanned extensionless script counts as a failure, a plain extensionle
     await fs.writeFile(path.join(root, "app.js"), "const a = 1;\n");
     await fs.writeFile(path.join(root, "tool"), "#!/usr/bin/env python3\nprint(1)\n");
     await fs.writeFile(path.join(root, "LICENSE"), "Text\n");
-    const run = (requestedPaths) => scanWithSemgrep({ runId: "coverage-fixture", root, requestedPaths,
+    const run = (requestedPaths) => scanWithSemgrep({ runId: "coverage-fixture", root, requestedPaths, config: CODE_ONLY_RULES,
       runner: async () => ({ exitCode: 0, stdout: JSON.stringify(payload()), stderr: "" }) });
     assert.equal((await run(["app.js", "LICENSE"])).verdict, "pass");
     const script = await run(["app.js", "tool"]);
@@ -138,4 +141,47 @@ test("a ruleset whose languages cannot be established makes nothing not applicab
 test("a completed result cannot claim a pass with nothing scanned", () => {
   assert.throws(() => createResult({ runId: "x", state: "completed", coverage: { requested: 2, scanned: 0, not_applicable: 2 } }));
   assert.throws(() => createResult({ runId: "x", state: "partial", coverage: { requested: 3, scanned: 1, skipped: 1 } }));
+});
+
+test("applicability covers the new languages, Dockerfile names and every-file rules", async () => {
+  const { rulesetApplicability } = await import("../src/semgrep.mjs");
+  const rule = (id, languages, extra = "") => `  - id: ${id}\n    languages: [${languages}]\n${extra}`;
+  const code = rulesetApplicability("rules:\n" + rule("a", "go, java") + rule("b", "php") + rule("c", "dockerfile") + rule("d", "yaml"));
+  assert.equal(code.all, false);
+  assert.deepEqual([...code.extensions].sort(), [".dockerfile", ".go", ".java", ".php", ".yaml", ".yml"]);
+  assert.deepEqual([...code.names], ["Dockerfile"]);
+  assert.equal(rulesetApplicability("rules:\n" + rule("a", "python") + rule("b", "regex")).all, true);
+  assert.equal(rulesetApplicability("rules:\n" + rule("a", "generic")).all, true);
+  // A path-limited rule cannot be reasoned about unless another rule already covers every file.
+  assert.equal(rulesetApplicability("rules:\n" + rule("a", "yaml", "    paths:\n      include:\n        - x\n")), null);
+  assert.equal(rulesetApplicability("rules:\n" + rule("a", "yaml", "    paths:\n      include:\n        - x\n") + rule("b", "regex")).all, true);
+  assert.equal(rulesetApplicability("rules:\n" + rule("a", "cobol")), null);
+});
+
+test("with an every-file rule an unscanned document is a failure; Dockerfile is code for a Dockerfile rule", async () => {
+  const root = await createPrivateTempDir();
+  try {
+    const everyFile = path.join(root, "every.yml"), docker = path.join(root, "docker.yml");
+    await fs.writeFile(everyFile, "rules:\n  - id: a\n    languages: [regex]\n");
+    await fs.writeFile(docker, "rules:\n  - id: a\n    languages: [dockerfile]\n");
+    const run = (config, requestedPaths, scanned) => scanWithSemgrep({ runId: "coverage-fixture", root, requestedPaths, config,
+      runner: async () => ({ exitCode: 0, stdout: JSON.stringify(payload(scanned)), stderr: "" }) });
+    const missed = await run(everyFile, ["app.js", "README.md"], ["app.js"]);
+    assert.equal(missed.state, "partial");
+    assert.deepEqual([missed.coverage.skipped, missed.coverage.not_applicable], [1, 0]);
+    assert.equal((await run(everyFile, ["app.js", "README.md"], ["app.js", "README.md"])).verdict, "pass");
+    const unscannedDockerfile = await run(docker, ["Dockerfile", "notes.md", "build/x.dockerfile"], ["build/x.dockerfile"]);
+    assert.equal(unscannedDockerfile.state, "partial");
+    assert.deepEqual([unscannedDockerfile.coverage.skipped, unscannedDockerfile.coverage.not_applicable], [1, 1]);
+    // "Dockerfile.dev" is not targeted by the engine's Dockerfile language, so it is not applicable.
+    assert.equal((await run(docker, ["Dockerfile", "Dockerfile.dev"], ["Dockerfile"])).verdict, "pass");
+  } finally { await removePrivateTempDir(root); }
+});
+
+test("a bundled rule id never carries the install path the engine prefixes it with", async () => {
+  const prefixed = { ...finding, check_id: "Users.someone.plugins.security-gate.rules.security-gate-js-dynamic-code" };
+  const result = await scan(payload(["app.js"], [prefixed]), 1);
+  assert.equal(result.findings[0].rule_id, "security-gate-js-dynamic-code");
+  assert.equal(result.findings[0].fingerprint, "security-gate-js-dynamic-code:app.js:1");
+  assert.equal((await scan(payload(["app.js"], [finding]), 1)).findings[0].rule_id, "fixture.rule");
 });

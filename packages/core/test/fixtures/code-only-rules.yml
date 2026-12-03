@@ -1,0 +1,7 @@
+# Test fixture: a ruleset with no every-file rule, so documents are "not applicable".
+rules:
+  - id: fixture-code-rule
+    languages: [javascript, typescript, python]
+    severity: ERROR
+    message: Fixture rule used only by the coverage tests.
+    pattern: fixture_marker(...)

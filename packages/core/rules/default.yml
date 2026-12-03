@@ -62,20 +62,6 @@ rules:
           metavariable: $VALUE
           regex: ^[A-Za-z0-9+/_=.-]{20,}$
 
-  - id: security-gate-known-credential-format
-    languages: [javascript, typescript, python]
-    severity: ERROR
-    message: This string has the format of a real service credential or private key. Remove it from the code and rotate it.
-    metadata:
-      category: secrets
-      cwe: CWE-798
-    patterns:
-      - pattern: |
-          "$VALUE"
-      - metavariable-regex:
-          metavariable: $VALUE
-          regex: ^(AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{60,}|sk-ant-[A-Za-z0-9_-]{40,}|sk_live_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{20,}|AIza[0-9A-Za-z_-]{35}|-----BEGIN (RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY-----[\s\S]*)$
-
   # ---------------------------------------------------------------- JavaScript and TypeScript
   - id: security-gate-js-dynamic-code
     languages: [javascript, typescript]
@@ -422,3 +408,439 @@ rules:
       - pattern: send_file(...)
       - pattern: os.remove(...)
       - pattern: os.unlink(...)
+
+  # ---------------------------------------------------------------- secrets in any file
+  # "regex" rules read every selected text file, so with these in the ruleset no file is "not applicable".
+  - id: security-gate-known-credential-format
+    languages: [regex]
+    severity: ERROR
+    message: This text has the format of a real service credential. Remove it from the file and rotate it, because anything committed stays in the history.
+    metadata:
+      category: secrets
+      cwe: CWE-798
+    pattern-regex: (?<![A-Za-z0-9_-])(AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{60,}|sk-ant-[A-Za-z0-9_-]{40,}|sk_live_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{20,}|AIza[0-9A-Za-z_-]{35})(?![A-Za-z0-9_-])
+
+  - id: security-gate-private-key-block
+    languages: [regex]
+    severity: ERROR
+    message: A private key is stored in this file. Keep keys out of the repository, and replace this one because it must be treated as exposed.
+    metadata:
+      category: secrets
+      cwe: CWE-321
+    pattern-regex: '-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP |ENCRYPTED )?PRIVATE KEY(?: BLOCK)?-----\s*\n\s*[A-Za-z0-9+/=]{20,}'
+
+  - id: security-gate-env-file-secret
+    languages: [regex]
+    severity: ERROR
+    message: An environment file with a real-looking secret is part of the selected files. Keep .env files out of version control and commit an example file with placeholders instead.
+    metadata:
+      category: secrets
+      cwe: CWE-798
+    paths:
+      include:
+        - "**/.env"
+        - "**/.env.*"
+        - "**/*.env"
+      exclude:
+        - "**/*.example"
+        - "**/*.sample"
+        - "**/*.template"
+        - "**/*.dist"
+    pattern-regex: (?m)^[ \t]*(?:export[ \t]+)?[A-Za-z0-9_]*(?:SECRET|TOKEN|PASSWORD|PASSWD|API_?KEY|PRIVATE_?KEY)[A-Za-z0-9_]*[ \t]*=[ \t]*["']?[A-Za-z0-9+/_=.:@-]{16,}["']?[ \t]*$
+
+  # ---------------------------------------------------------------- Dockerfile
+  - id: security-gate-docker-unpinned-base-image
+    languages: [dockerfile]
+    severity: WARNING
+    message: The base image uses the moving "latest" tag, so a rebuild can silently pull different, unreviewed contents. Pin a version tag or, better, a digest.
+    metadata:
+      category: supply-chain
+      cwe: CWE-829
+    pattern-regex: (?im)^[ \t]*FROM[ \t]+(?:--platform=\S+[ \t]+)?[^\s:@]+:latest(?:[ \t]+AS[ \t]+\S+)?[ \t]*$
+
+  - id: security-gate-docker-secret-in-build
+    languages: [dockerfile]
+    severity: ERROR
+    message: A secret passed as ARG or ENV is stored in the image and its history, where anyone with the image can read it. Use a build secret mount or pass it at run time.
+    metadata:
+      category: secrets
+      cwe: CWE-538
+    pattern-regex: (?im)^[ \t]*(?:ARG|ENV)[ \t]+[A-Za-z0-9_]*(?:SECRET|TOKEN|PASSWORD|PASSWD|API_?KEY|PRIVATE_?KEY)[A-Za-z0-9_]*(?:=|[ \t]+)["']?[^\s"'$]{6,}
+
+  - id: security-gate-docker-pipe-to-shell
+    languages: [dockerfile]
+    severity: WARNING
+    message: This downloads a script and runs it in one step, so whatever the server returns at build time runs unchecked. Download a pinned version, verify its checksum, then run it.
+    metadata:
+      category: supply-chain
+      cwe: CWE-494
+    pattern-regex: (?im)^[ \t]*RUN\b[^\n]*\b(?:curl|wget)\b[^\n|]*\|[ \t]*(?:sudo[ \t]+)?(?:ba|z|da|a)?sh\b
+
+  - id: security-gate-docker-add-from-url
+    languages: [dockerfile]
+    severity: WARNING
+    message: ADD with a URL downloads a file at build time without verifying it. Download it in a RUN step with a checksum check, or use ADD with --checksum.
+    metadata:
+      category: supply-chain
+      cwe: CWE-494
+    pattern-regex: (?im)^[ \t]*ADD[ \t]+(?!--checksum=)(?:--(?!checksum)\S+[ \t]+)*https?://
+
+  - id: security-gate-docker-runs-as-root
+    languages: [dockerfile]
+    severity: WARNING
+    message: The image sets the user to root explicitly, so the application runs with full privileges inside the container. Create an unprivileged user and switch to it before the final command.
+    metadata:
+      category: configuration
+      cwe: CWE-250
+    pattern-regex: (?im)^[ \t]*USER[ \t]+(?:root|0)(?::\S+)?[ \t]*$(?![\s\S]*^[ \t]*USER[ \t])
+
+  # ---------------------------------------------------------------- GitHub Actions workflows
+  - id: security-gate-actions-script-injection
+    languages: [yaml]
+    severity: ERROR
+    message: Text an outsider controls (an issue title, a branch name, a commit message) is pasted into a shell script, so they can run commands in your workflow. Pass it through an environment variable and quote it.
+    metadata:
+      category: injection
+      cwe: CWE-78
+    paths:
+      include:
+        - "**/.github/workflows/*.yml"
+        - "**/.github/workflows/*.yaml"
+    patterns:
+      - pattern: |
+          run: $SCRIPT
+      - metavariable-regex:
+          metavariable: $SCRIPT
+          regex: '[\s\S]*\$\{\{\s*github\.(event\.(issue|pull_request|comment|review|review_comment|discussion|head_commit|commits|pages|workflow_run)\b[\w.\[\]*]*\.(title|body|message|name|email|ref|label|default_branch|head_branch|page_name)|head_ref)\b[\s\S]*'
+
+  - id: security-gate-actions-write-all
+    languages: [yaml]
+    severity: WARNING
+    message: This gives the workflow token write access to everything in the repository. Grant only the permissions the job needs.
+    metadata:
+      category: configuration
+      cwe: CWE-250
+    paths:
+      include:
+        - "**/.github/workflows/*.yml"
+        - "**/.github/workflows/*.yaml"
+    pattern: |
+      permissions: write-all
+
+  - id: security-gate-actions-untrusted-checkout
+    languages: [yaml]
+    severity: ERROR
+    message: A pull_request_target workflow runs with the repository's secrets, and this one checks out the pull request's own code. A fork can then run its code with those secrets. Use pull_request, or do not check out the head.
+    metadata:
+      category: configuration
+      cwe: CWE-829
+    paths:
+      include:
+        - "**/.github/workflows/*.yml"
+        - "**/.github/workflows/*.yaml"
+    pattern-regex: (?s)\bpull_request_target\b.*?\bref:\s*["']?\$\{\{\s*github\.(?:event\.pull_request\.head\.(?:sha|ref)|head_ref)
+
+  - id: security-gate-actions-unpinned-action
+    languages: [yaml]
+    severity: WARNING
+    message: This third-party action is referenced by a tag or branch, which its owner can move to different code. Pin it to a full commit SHA.
+    metadata:
+      category: supply-chain
+      cwe: CWE-829
+    paths:
+      include:
+        - "**/.github/workflows/*.yml"
+        - "**/.github/workflows/*.yaml"
+    patterns:
+      - pattern: |
+          uses: $ACTION
+      - metavariable-regex:
+          metavariable: $ACTION
+          regex: ^(?!actions/|github/|\./|docker://)[^@\s]+@(?![0-9a-f]{40}$)\S+$
+
+  # ---------------------------------------------------------------- Go
+  - id: security-gate-go-shell-command
+    languages: [go]
+    severity: ERROR
+    message: This runs a command through a shell with a value built at run time. Call the program directly with its arguments as separate values so nothing is interpreted by the shell.
+    metadata:
+      category: injection
+      cwe: CWE-78
+    patterns:
+      - pattern-either:
+          - pattern: exec.Command("$SHELL", "-c", $CMD, ...)
+          - pattern: exec.CommandContext($CTX, "$SHELL", "-c", $CMD, ...)
+      - metavariable-regex:
+          metavariable: $SHELL
+          regex: ^(/bin/|/usr/bin/)?(sh|bash|zsh|dash)$
+      - pattern-not: exec.Command("$SHELL", "-c", "...", ...)
+      - pattern-not: exec.CommandContext($CTX, "$SHELL", "-c", "...", ...)
+
+  - id: security-gate-go-sql-built-from-strings
+    languages: [go]
+    severity: ERROR
+    message: This SQL statement is built by formatting or joining strings. Use placeholders and pass the values as separate arguments so they cannot change the query.
+    metadata:
+      category: injection
+      cwe: CWE-89
+    patterns:
+      - pattern-either:
+          - pattern: $DB.$RUN(fmt.Sprintf(...), ...)
+          - pattern: $DB.$RUN($A + $B, ...)
+          - pattern: $DB.$RUN($CTX, fmt.Sprintf(...), ...)
+          - pattern: $DB.$RUN($CTX, $A + $B, ...)
+      - metavariable-regex:
+          metavariable: $RUN
+          regex: ^(Query|QueryRow|Exec|Prepare|QueryContext|QueryRowContext|ExecContext|PrepareContext|Raw)$
+
+  - id: security-gate-go-tls-check-disabled
+    languages: [go]
+    severity: ERROR
+    message: Certificate checking is switched off, so the connection can be intercepted. Fix the certificate instead of disabling the check.
+    metadata:
+      category: crypto
+      cwe: CWE-295
+    pattern: |
+      tls.Config{..., InsecureSkipVerify: true, ...}
+
+  - id: security-gate-go-weak-hash
+    languages: [go]
+    severity: WARNING
+    message: MD5 and SHA-1 are broken for security use. Use SHA-256 or better, and a password hashing function (argon2, scrypt, bcrypt) for passwords.
+    metadata:
+      category: crypto
+      cwe: CWE-327
+    pattern-either:
+      - pattern: md5.New()
+      - pattern: md5.Sum(...)
+      - pattern: sha1.New()
+      - pattern: sha1.Sum(...)
+
+  - id: security-gate-go-request-to-file-path
+    languages: [go]
+    severity: ERROR
+    message: Data from the request is used as a file path. With "../" an attacker can read files outside the intended folder. Clean the path and check it stays inside that folder.
+    metadata:
+      category: path-traversal
+      cwe: CWE-22
+    mode: taint
+    pattern-sources:
+      - pattern: $REQ.URL.Query()
+      - pattern: $REQ.FormValue(...)
+      - pattern: $REQ.PostFormValue(...)
+      - pattern: $REQ.URL.Path
+    pattern-sanitizers:
+      - pattern: filepath.Base(...)
+    pattern-sinks:
+      - pattern: os.Open(...)
+      - pattern: os.ReadFile(...)
+      - pattern: os.OpenFile(...)
+      - pattern: os.Remove(...)
+      - pattern: ioutil.ReadFile(...)
+
+  - id: security-gate-go-request-to-command
+    languages: [go]
+    severity: ERROR
+    message: Data from the request reaches a command execution call. An attacker can run their own commands. Validate against a fixed list of allowed values.
+    metadata:
+      category: injection
+      cwe: CWE-78
+    mode: taint
+    pattern-sources:
+      - pattern: $REQ.URL.Query()
+      - pattern: $REQ.FormValue(...)
+      - pattern: $REQ.PostFormValue(...)
+    pattern-sinks:
+      - pattern: exec.Command(...)
+      - pattern: exec.CommandContext(...)
+
+  # ---------------------------------------------------------------- PHP
+  - id: security-gate-php-request-to-command
+    languages: [php]
+    severity: ERROR
+    message: Data from the request reaches a command or code execution call. An attacker can run their own commands. Validate against a fixed list, and escape arguments with escapeshellarg.
+    metadata:
+      category: injection
+      cwe: CWE-78
+    mode: taint
+    pattern-sources:
+      - pattern: $_GET
+      - pattern: $_POST
+      - pattern: $_REQUEST
+      - pattern: $_COOKIE
+    pattern-sanitizers:
+      - pattern: escapeshellarg(...)
+    pattern-sinks:
+      - pattern: eval(...)
+      - pattern: system(...)
+      - pattern: exec(...)
+      - pattern: shell_exec(...)
+      - pattern: passthru(...)
+      - pattern: popen(...)
+      - pattern: proc_open(...)
+
+  - id: security-gate-php-request-to-sql
+    languages: [php]
+    severity: ERROR
+    message: Data from the request is placed directly in a SQL statement. Use a prepared statement and bind the values so they cannot change the query.
+    metadata:
+      category: injection
+      cwe: CWE-89
+    mode: taint
+    pattern-sources:
+      - pattern: $_GET
+      - pattern: $_POST
+      - pattern: $_REQUEST
+      - pattern: $_COOKIE
+    pattern-sanitizers:
+      - pattern: intval(...)
+      - pattern: (int) $X
+    pattern-sinks:
+      - pattern: mysqli_query(...)
+      - pattern: mysql_query(...)
+      - pattern: pg_query(...)
+      - pattern: $DB->query(...)
+      - pattern: $DB->exec(...)
+
+  - id: security-gate-php-request-to-include
+    languages: [php]
+    severity: ERROR
+    message: Data from the request chooses which file is loaded or opened. An attacker can load their own code or read other files. Map the input to a fixed list of files.
+    metadata:
+      category: path-traversal
+      cwe: CWE-98
+    mode: taint
+    pattern-sources:
+      - pattern: $_GET
+      - pattern: $_POST
+      - pattern: $_REQUEST
+      - pattern: $_COOKIE
+    pattern-sanitizers:
+      - pattern: basename(...)
+    pattern-sinks:
+      - pattern: include $FILE;
+      - pattern: include_once $FILE;
+      - pattern: require $FILE;
+      - pattern: require_once $FILE;
+      - pattern: file_get_contents(...)
+      - pattern: fopen(...)
+      - pattern: readfile(...)
+
+  - id: security-gate-php-unsafe-deserialization
+    languages: [php]
+    severity: ERROR
+    message: unserialize on outside data can create objects that run code. Use json_decode for data that crosses a trust boundary.
+    metadata:
+      category: deserialization
+      cwe: CWE-502
+    mode: taint
+    pattern-sources:
+      - pattern: $_GET
+      - pattern: $_POST
+      - pattern: $_REQUEST
+      - pattern: $_COOKIE
+    pattern-sinks:
+      - pattern: unserialize(...)
+
+  - id: security-gate-php-tls-check-disabled
+    languages: [php]
+    severity: ERROR
+    message: Certificate checking is switched off, so the connection can be intercepted. Fix the certificate instead of disabling the check.
+    metadata:
+      category: crypto
+      cwe: CWE-295
+    pattern-either:
+      - pattern: curl_setopt($HANDLE, CURLOPT_SSL_VERIFYPEER, false)
+      - pattern: curl_setopt($HANDLE, CURLOPT_SSL_VERIFYPEER, 0)
+      - pattern: curl_setopt($HANDLE, CURLOPT_SSL_VERIFYHOST, false)
+      - pattern: curl_setopt($HANDLE, CURLOPT_SSL_VERIFYHOST, 0)
+
+  # ---------------------------------------------------------------- Java
+  - id: security-gate-java-shell-command
+    languages: [java]
+    severity: ERROR
+    message: This runs a command built by joining strings. Pass the program and each argument as separate values, and never go through a shell with outside data.
+    metadata:
+      category: injection
+      cwe: CWE-78
+    pattern-either:
+      - pattern: Runtime.getRuntime().exec($A + $B, ...)
+      - pattern: Runtime.getRuntime().exec(String.format(...), ...)
+      - patterns:
+          - pattern: new ProcessBuilder("$SHELL", "-c", $CMD, ...)
+          - metavariable-regex:
+              metavariable: $SHELL
+              regex: ^(/bin/|/usr/bin/)?(sh|bash|zsh|cmd|cmd\.exe)$
+          - pattern-not: new ProcessBuilder("$SHELL", "-c", "...", ...)
+
+  - id: security-gate-java-sql-built-from-strings
+    languages: [java]
+    severity: ERROR
+    message: This SQL statement is built by joining or formatting strings. Use a PreparedStatement with placeholders and set the values separately.
+    metadata:
+      category: injection
+      cwe: CWE-89
+    patterns:
+      - pattern-either:
+          - pattern: $STATEMENT.$RUN($A + $B, ...)
+          - pattern: $STATEMENT.$RUN(String.format(...), ...)
+      - metavariable-regex:
+          metavariable: $RUN
+          regex: ^(executeQuery|executeUpdate|execute|addBatch|prepareStatement|prepareCall|createQuery|createNativeQuery|queryForObject|queryForList)$
+
+  - id: security-gate-java-unsafe-deserialization
+    languages: [java]
+    severity: ERROR
+    message: Reading Java objects from a stream can run code chosen by whoever wrote the data. Use a data format such as JSON, or restrict the allowed classes with an ObjectInputFilter.
+    metadata:
+      category: deserialization
+      cwe: CWE-502
+    pattern-either:
+      - pattern: (ObjectInputStream $STREAM).readObject()
+      - pattern: new ObjectInputStream(...).readObject()
+
+  - id: security-gate-java-tls-check-disabled
+    languages: [java]
+    severity: ERROR
+    message: This accepts any certificate or host name, so the connection can be intercepted. Remove the override and fix the certificate.
+    metadata:
+      category: crypto
+      cwe: CWE-295
+    pattern-either:
+      - pattern: $CONNECTION.setHostnameVerifier(($HOST, $SESSION) -> true)
+      - pattern: NoopHostnameVerifier.INSTANCE
+      - pattern: SSLConnectionSocketFactory.ALLOW_ALL_HOSTNAME_VERIFIER
+      - pattern: |
+          public void checkServerTrusted(...) { }
+
+  - id: security-gate-java-weak-hash
+    languages: [java]
+    severity: WARNING
+    message: MD5 and SHA-1 are broken for security use. Use SHA-256 or better, and a password hashing function (argon2, scrypt, bcrypt) for passwords.
+    metadata:
+      category: crypto
+      cwe: CWE-327
+    patterns:
+      - pattern: MessageDigest.getInstance("$ALGORITHM", ...)
+      - metavariable-regex:
+          metavariable: $ALGORITHM
+          regex: (?i)^(md5|md2|sha-?1)$
+
+  - id: security-gate-java-request-to-file-path
+    languages: [java]
+    severity: ERROR
+    message: Data from the request is used as a file path. With "../" an attacker can read files outside the intended folder. Normalize the path and check it stays inside that folder.
+    metadata:
+      category: path-traversal
+      cwe: CWE-22
+    mode: taint
+    pattern-sources:
+      - pattern: $REQUEST.getParameter(...)
+      - pattern: $REQUEST.getHeader(...)
+      - pattern: $REQUEST.getPathInfo()
+    pattern-sinks:
+      - pattern: new File(...)
+      - pattern: new FileInputStream(...)
+      - pattern: new FileReader(...)
+      - pattern: Paths.get(...)
+      - pattern: Files.readAllBytes(...)

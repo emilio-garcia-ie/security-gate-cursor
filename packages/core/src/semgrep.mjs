@@ -19,40 +19,58 @@ export async function rulesetProvenance(config = DEFAULT_RULESET) {
   return { path: path.basename(config), sha256: (await import("node:crypto")).createHash("sha256").update(content).digest("hex") };
 }
 
-// File extensions Semgrep targets for each language the bundled rules may name.
-const LANGUAGE_EXTENSIONS = Object.freeze({
-  javascript: [".cjs", ".js", ".jsx", ".mjs"], js: [".cjs", ".js", ".jsx", ".mjs"],
-  typescript: [".ts", ".tsx"], ts: [".ts", ".tsx"],
-  python: [".py", ".pyi"], python2: [".py", ".pyi"], python3: [".py", ".pyi"], py: [".py", ".pyi"]
+// Files Semgrep targets for each language the bundled rules may name, as observed with the real engine.
+// Dockerfile rules target the exact name "Dockerfile" and the .dockerfile extension, not "Dockerfile.dev".
+const js = { extensions: [".cjs", ".js", ".jsx", ".mjs"] }, ts = { extensions: [".ts", ".tsx"] }, py = { extensions: [".py", ".pyi"] };
+const LANGUAGE_TARGETS = Object.freeze({
+  javascript: js, js, typescript: ts, ts, python: py, python2: py, python3: py, py,
+  go: { extensions: [".go"] }, java: { extensions: [".java"] }, php: { extensions: [".php"] },
+  yaml: { extensions: [".yml", ".yaml"] },
+  dockerfile: { extensions: [".dockerfile"], names: ["Dockerfile"] }
 });
+// These languages match text in any file, so with one such rule every selected file must be scanned.
+const EVERY_FILE_LANGUAGES = new Set(["regex", "generic"]);
 
 /**
- * Extensions the ruleset can apply to, or null when that cannot be established
- * (a rule without an inline language list, or a language not in the table).
- * Null means no file may be called "not applicable".
+ * Which files the ruleset can apply to: { all, extensions, names }, or null when that cannot be
+ * established (a rule without an inline language list, a language not in the table, or a rule limited
+ * by `paths:` while no rule covers every file). Null means no file may be called "not applicable".
  */
-export function rulesetExtensions(rulesetText) {
+export function rulesetApplicability(rulesetText) {
   const rules = rulesetText.match(/^\s*-\s+id:/gm) ?? [];
   const declared = rulesetText.match(/^\s*languages:.*$/gm) ?? [];
   const lists = [...rulesetText.matchAll(/^\s*languages:\s*\[([^\]\n]*)\]\s*$/gm)];
   if (!rules.length || declared.length !== rules.length || lists.length !== rules.length) return null;
-  const extensions = new Set();
+  const extensions = new Set(), names = new Set();
+  let all = false;
   for (const [, list] of lists) {
-    const names = list.split(",").map((name) => name.trim().replace(/^["']|["']$/g, "").toLowerCase()).filter(Boolean);
-    if (!names.length) return null;
-    for (const name of names) {
-      if (!Object.hasOwn(LANGUAGE_EXTENSIONS, name)) return null;
-      for (const extension of LANGUAGE_EXTENSIONS[name]) extensions.add(extension);
+    const languages = list.split(",").map((name) => name.trim().replace(/^["']|["']$/g, "").toLowerCase()).filter(Boolean);
+    if (!languages.length) return null;
+    for (const language of languages) {
+      if (EVERY_FILE_LANGUAGES.has(language)) { all = true; continue; }
+      if (!Object.hasOwn(LANGUAGE_TARGETS, language)) return null;
+      for (const extension of LANGUAGE_TARGETS[language].extensions ?? []) extensions.add(extension);
+      for (const name of LANGUAGE_TARGETS[language].names ?? []) names.add(name);
     }
   }
-  return extensions;
+  // A path-limited rule applies to fewer files than its language suggests; that is only safe to ignore
+  // when another rule already requires every file to be scanned.
+  if (!all && /^\s{4}paths:\s*$/m.test(rulesetText)) return null;
+  return { all, extensions, names };
+}
+
+/** Extensions the ruleset can apply to, or null when unknown or when it applies to every file. */
+export function rulesetExtensions(rulesetText) {
+  const applicability = rulesetApplicability(rulesetText);
+  return applicability && !applicability.all ? applicability.extensions : null;
 }
 
 /** True only when no bundled rule could have applied to this file. Any doubt counts as a scan failure. */
-async function notApplicable(root, file, extensions) {
-  if (!extensions) return false;
+async function notApplicable(root, file, applicability) {
+  if (!applicability || applicability.all) return false;
+  if (applicability.names.has(path.basename(file))) return false;
   const extension = path.extname(file).toLowerCase();
-  if (extension) return !extensions.has(extension);
+  if (extension) return !applicability.extensions.has(extension);
   // Semgrep targets extensionless scripts by their interpreter line, so one it did not scan is a failure.
   let handle;
   try {
@@ -161,10 +179,10 @@ export async function scanWithSemgrep({
     if (!relative || scanned.has(relative)) problem("Semgrep reported invalid or duplicate file coverage.");
     else scanned.add(relative);
   }
-  let extensions = null;
-  try { extensions = rulesetExtensions(await fs.readFile(config, "utf8")); } catch { /* Unknown ruleset shape: nothing is "not applicable". */ }
+  let applicability = null;
+  try { applicability = rulesetApplicability(await fs.readFile(config, "utf8")); } catch { /* Unknown ruleset shape: nothing is "not applicable". */ }
   const inapplicable = [];
-  for (const file of requestedPaths) if (!scanned.has(file) && await notApplicable(root, file, extensions)) inapplicable.push(file);
+  for (const file of requestedPaths) if (!scanned.has(file) && await notApplicable(root, file, applicability)) inapplicable.push(file);
   if (scanned.size + inapplicable.length !== selected.size) problem("Semgrep did not confirm coverage for every selected file.");
   if (parsed.skipped_rules !== undefined && (!Array.isArray(parsed.skipped_rules) || parsed.skipped_rules.length)) {
     problem("Semgrep reported skipped rules or invalid rule coverage.");
@@ -178,9 +196,12 @@ export async function scanWithSemgrep({
       problem("Semgrep reported an invalid or uncovered finding.");
       continue;
     }
+    // The engine prefixes a rule id with the ruleset's folder path. For bundled rules that is the
+    // install location on this machine, which must not end up in findings, reports or stored runs.
+    const ruleId = finding.check_id.replace(/^.*\.(?=security-gate-[a-z0-9-]+$)/, "");
     findings.push({
-      fingerprint: `${finding.check_id}:${relative}:${finding.start.line}`,
-      rule_id: finding.check_id, path: relative, line: finding.start.line,
+      fingerprint: `${ruleId}:${relative}:${finding.start.line}`,
+      rule_id: ruleId, path: relative, line: finding.start.line,
       message: redact(finding.extra.message), severity: finding.extra.severity, source: "semgrep"
     });
   }
