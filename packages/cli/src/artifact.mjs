@@ -13,7 +13,7 @@ export const LEGACY_ARTIFACT_FILES = Object.freeze([
   "skills/security-gate/SKILL.md"
 ].sort());
 export const ARTIFACT_FILES = Object.freeze([...LEGACY_ARTIFACT_FILES,
-  "commands/check-changes.md", "commands/check-dependencies.md", "commands/recheck.md", "commands/show-report.md", "commands/doctor.md"
+  "commands/check-agent-setup.md", "commands/check-changes.md", "commands/check-dependencies.md", "commands/recheck.md", "commands/show-report.md", "commands/doctor.md"
 ].sort());
 const ENGINE_ROOT = "engines/semgrep-macos-arm64";
 export const sha256 = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");

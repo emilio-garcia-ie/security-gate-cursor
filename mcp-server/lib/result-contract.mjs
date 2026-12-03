@@ -15,6 +15,9 @@ export const v2ResultOutput = {
     verdict: z.enum(["pass", "findings", "unknown"]) }).passthrough().optional(),
   // Present with dependency_audit: known malware, recent releases and, when asked, GuardDog. Also a separate result.
   malicious_packages: z.object({ run_id: z.string(), state: z.enum(["completed", "partial", "failed", "blocked", "cancelled", "not_run"]),
+    verdict: z.enum(["pass", "findings", "unknown"]) }).passthrough().optional(),
+  // Present only when the caller asked for the agent-setup check (MCP configuration, agent instructions, agent permissions). Also a separate result.
+  agent_security: z.object({ run_id: z.string(), state: z.enum(["completed", "partial", "failed", "blocked", "cancelled", "not_run"]),
     verdict: z.enum(["pass", "findings", "unknown"]) }).passthrough().optional()
 };
 
@@ -22,5 +25,5 @@ export function v2ToolResponse(result) {
   assertResult(result);
   z.object(v2ResultOutput).passthrough().parse(result);
   return { structuredContent: result, content: [/** @type {{ type: "text", text: string }} */ ({ type: "text", text: JSON.stringify(result, null, 2) })],
-    isError: ["failed", "partial", "blocked", "cancelled"].includes(result.state) || [result.dependency_audit, result.malicious_packages].some((extra) => ["failed", "partial", "blocked", "cancelled"].includes(extra?.state)) };
+    isError: ["failed", "partial", "blocked", "cancelled"].includes(result.state) || [result.dependency_audit, result.malicious_packages, result.agent_security].some((extra) => ["failed", "partial", "blocked", "cancelled"].includes(extra?.state)) };
 }

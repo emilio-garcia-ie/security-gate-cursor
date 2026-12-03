@@ -28,7 +28,7 @@ The explicit artifact path above is for the development build in `dist/cli`. The
 
 ## In the application workspace
 
-After a host installation is independently validated, ask Cursor to “check my changes”. The included commands are `check-changes`, `check-dependencies`, `recheck`, `show-report` and `doctor`. They use the application's workspace, not the plugin directory.
+After a host installation is independently validated, ask Cursor to “check my changes”. The included commands are `check-changes`, `check-dependencies`, `check-agent-setup`, `recheck`, `show-report` and `doctor`. They use the application's workspace, not the plugin directory.
 
 The packaged `mcp.json` gives the server Cursor's `${workspaceFolder}` value as `SECURITY_GATE_WORKSPACE`. This is the server's filesystem authority: the optional `workspaceRoot` argument exists for compatibility but must be an absolute path resolving to that same root (a symlink alias is accepted). It cannot select another repository. If the host does not supply a valid absolute workspace, workspace tools fail explicitly rather than falling back to the plugin directory or the server's current directory; `security_gate_status` remains available for diagnosis. A direct development launch must set the variable to the intended absolute application root.
 
@@ -85,6 +85,20 @@ It combines three signals:
 GuardDog is Datadog's open-source scanner (Apache-2.0). Security Gate never installs it: install the exact pinned version yourself, for example `uv tool install guarddog==3.2.0`. Any other version, or none, runs no scan and leaves the result `partial`. It scans direct npm and PyPI dependencies only (up to 25 in total, within a time limit), downloads each from `registry.npmjs.org` or from `pypi.org` and `files.pythonhosted.org`, and reads the code inside GuardDog's own sandbox with a private home directory; packages are never installed or run. GuardDog has no Rust support: Rust packages get the known-malware and recent-release signals only, and the result says so in its limitations.
 
 Read the result with these limits in mind: known-malware detection only covers packages someone already reported; GuardDog works by heuristics and flags legitimate build tools (in this repository it rates `esbuild` and `typescript` as suspicious because they spawn processes and download binaries); and none of the three signals shows that a package is safe.
+
+### Agent-setup check
+
+`agents: true` on `security_gate_check` (CLI: `--agents`, command: `check-agent-setup`) returns `agent_security`, another separate result with its own stored run. It reads files inside the workspace only, runs nothing, and needs no network:
+
+| What is read | Reported as a finding |
+|---|---|
+| MCP configurations: `.cursor/mcp.json`, `mcp.json`, `.mcp.json`, `.vscode/mcp.json` | A server launched from a package with no fixed version; a download piped into a shell; a remote server over plain HTTP; a secret written inline in `env`, `headers` or the address (the value is never copied into the result) |
+| Agent instruction files: `.cursorrules`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.cursor/rules`, `rules/*.mdc`, `.claude`, `.agents`, `skills/**/SKILL.md` | Hidden characters (zero-width, direction overrides, Unicode tags); text that tells an agent to ignore its instructions, hide actions from the user, send secrets out, download and run something, or switch off safeguards. These are pattern matches labelled "needs review", never "malicious" |
+| Agent permissions and hooks: `.claude/settings.json`, `.claude/settings.local.json`, `.cursor/cli.json`, `hooks/hooks.json`, `.cursor/hooks.json` | Blanket approval of shell commands; approval of destructive or data-sending commands; permission checks switched off; every project MCP server enabled automatically; a hook that downloads and runs a script |
+
+Pinned MCP packages are looked up in OSV malware reports only when `dependencies: true` and `networkAllowed: true` are also set (CLI: `--agents --dependencies --allow-network`); a hit is a `CRITICAL` `mcp-known-malware` finding. Packages without a fixed version cannot be looked up, because the version that will run is unknown.
+
+Limits: agent settings in your home folder are not read; `not_run` means no agent file was found, which is not a pass; a clean result does not show the setup is safe.
 
 The bundled ruleset and what each rule looks for are listed in [RULES.md](RULES.md).
 

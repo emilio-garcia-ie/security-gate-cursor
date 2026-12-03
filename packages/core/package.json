@@ -18,6 +18,7 @@
     "./intelligence": "./src/intelligence.mjs",
     "./dependency-audit": "./src/dependency-audit.mjs",
     "./malicious-packages": "./src/malicious-packages.mjs",
+    "./agent-security": "./src/agent-security.mjs",
     "./authorization": "./src/authorization.mjs",
     "./toolchain": "./src/toolchain.mjs",
     "./macos-approval": "./src/macos-approval.mjs",

@@ -24,7 +24,7 @@ test("Cursor commands reference available structured tools and preserve explicit
   const plugin = JSON.parse(await read(".cursor-plugin/plugin.json"));
   assert.equal(plugin.commands, "./commands/");
   assert.equal(plugin.hooks, "./hooks/hooks.json");
-  const commands = { "check-changes": "security_gate_check", "check-dependencies": "security_gate_check", recheck: "security_gate_check", "show-report": "security_gate_report", doctor: "security_gate_status" };
+  const commands = { "check-changes": "security_gate_check", "check-dependencies": "security_gate_check", "check-agent-setup": "security_gate_check", recheck: "security_gate_check", "show-report": "security_gate_report", doctor: "security_gate_status" };
   await withMcpHarness({ args: ["mcp-server/index.mjs"], cwd: repository }, async ({ listTools }) => {
     const tools = (await listTools()).tools;
     for (const [command, tool] of Object.entries(commands)) {

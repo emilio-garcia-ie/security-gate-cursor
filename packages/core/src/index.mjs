@@ -10,6 +10,7 @@ export * from "./intelligence.mjs";
 export * from "./intel-cache.mjs";
 export * from "./dependency-audit.mjs";
 export * from "./malicious-packages.mjs";
+export * from "./agent-security.mjs";
 export * from "./authorization.mjs";
 export * from "./jobs.mjs";
 export * from "./readiness.mjs";
