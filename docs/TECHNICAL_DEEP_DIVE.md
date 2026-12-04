@@ -27,7 +27,7 @@ Cursor’s plugin model is naturally **hybrid**: distribution is unified, while 
 
 The MCP server uses **stdio** transport (`@modelcontextprotocol/sdk`).
 
-Workspace authority is supplied by the host at process start through `SECURITY_GATE_WORKSPACE`. The packaged MCP configuration uses Cursor's `${workspaceFolder}` interpolation. The server canonicalizes this absolute directory once; an optional `workspaceRoot` tool argument is accepted only when it resolves to the same directory (including a symlink alias). It never falls back to `process.cwd()` or a caller-selected repository. Missing or invalid host authority leaves read-only status available but makes workspace operations fail explicitly.
+Workspace authority is supplied by the host at process start through `SECURITY_GATE_WORKSPACE`. The packaged MCP configuration uses Cursor's `${workspaceFolder}` interpolation. When a Cursor process leaves that variable unexpanded (observed on Cursor 3.32), the server falls back to Cursor's own `WORKSPACE_FOLDER_PATHS`, accepted only as a single existing folder. The server canonicalizes this absolute directory once; an optional `workspaceRoot` tool argument is accepted only when it resolves to the same directory (including a symlink alias). It never falls back to `process.cwd()` or a caller-selected repository. Missing or invalid host authority leaves read-only status available but makes workspace operations fail explicitly.
 
 ## Production safety handbrake (implementation notes)
 

@@ -8,12 +8,29 @@ export class WorkspaceAuthorityError extends Error {
   }
 }
 
+/** A configuration variable the host left as literal text, such as "${workspaceFolder}". */
+const UNEXPANDED = /^\$\{[^}]*\}$/;
+
+/**
+ * SECURITY_GATE_WORKSPACE comes first. Cursor 3.x starts some server processes without
+ * expanding "${workspaceFolder}", but sets WORKSPACE_FOLDER_PATHS itself in every process
+ * (observed on Cursor 3.32, macOS). That value is used only when SECURITY_GATE_WORKSPACE is
+ * missing or unexpanded, and only if it is one existing folder; several folders do not
+ * resolve and stay refused.
+ */
+function hostWorkspaceValue(environment) {
+  const configured = environment?.SECURITY_GATE_WORKSPACE;
+  if (typeof configured === "string" && configured.length > 0 && !UNEXPANDED.test(configured)) return configured;
+  const cursor = environment?.WORKSPACE_FOLDER_PATHS;
+  return typeof cursor === "string" && cursor.length > 0 ? cursor : configured;
+}
+
 /**
  * The host owns this environment value. Tool-call arguments can select only the
  * same canonical root, never widen the server's filesystem authority.
  */
 export async function loadWorkspaceAuthority(environment = process.env) {
-  const raw = environment?.SECURITY_GATE_WORKSPACE;
+  const raw = hostWorkspaceValue(environment);
   if (typeof raw !== "string" || raw.length === 0) {
     return { root: null, error: "No trusted host workspace is configured." };
   }

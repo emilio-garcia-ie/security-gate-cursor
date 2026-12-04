@@ -15,7 +15,7 @@ export async function fixture(t, version = "0.4.0", { legacy = false, engine = f
   for (const relative of legacy ? artifact.LEGACY_ARTIFACT_FILES : artifact.ARTIFACT_FILES) {
     let text = "fixture\n";
     if (relative === ".cursor-plugin/plugin.json") text = JSON.stringify({ name: "security-gate", version, skills: "./skills/", rules: "./rules/", hooks: legacy ? "./hooks/" : "./hooks/hooks.json", ...(legacy ? {} : { commands: "./commands/" }) });
-    if (relative === "mcp.json") text = JSON.stringify({ mcpServers: { "security-gate": { command: "node", args: ["${PLUGIN_ROOT}/dist/mcp/index.mjs"], cwd: "${PLUGIN_ROOT}", env: { SECURITY_GATE_WORKSPACE: "${workspaceFolder}" } } } });
+    if (relative === "mcp.json") text = JSON.stringify({ mcpServers: { "security-gate": { command: "node", args: ["${CURSOR_PLUGIN_ROOT}/dist/mcp/index.mjs"], cwd: "${CURSOR_PLUGIN_ROOT}", env: { SECURITY_GATE_WORKSPACE: "${workspaceFolder}" } } } });
     if (relative === "hooks/hooks.json") text = JSON.stringify({ version: 1, hooks: { sessionStart: [{ command: 'node "${CURSOR_PLUGIN_ROOT}/hooks/session-hint.mjs"' }] } });
     const output = path.join(artifactRoot, relative);
     await fs.mkdir(path.dirname(output), { recursive: true });

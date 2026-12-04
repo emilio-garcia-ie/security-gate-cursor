@@ -17,7 +17,7 @@ export const ARTIFACT_FILES = Object.freeze([...LEGACY_ARTIFACT_FILES,
 ].sort());
 const ENGINE_ROOT = "engines/semgrep-macos-arm64";
 export const sha256 = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
-export const MCP_CONFIG = { mcpServers: { "security-gate": { command: "node", args: ["${PLUGIN_ROOT}/dist/mcp/index.mjs"], cwd: "${PLUGIN_ROOT}", env: { SECURITY_GATE_WORKSPACE: "${workspaceFolder}" } } } };
+export const MCP_CONFIG = { mcpServers: { "security-gate": { command: "node", args: ["${CURSOR_PLUGIN_ROOT}/dist/mcp/index.mjs"], cwd: "${CURSOR_PLUGIN_ROOT}", env: { SECURITY_GATE_WORKSPACE: "${workspaceFolder}" } } } };
 
 /** Read the bounded manifest separately so repair can identify missing/damaged payload files. */
 export async function readArtifactManifest(directory) {

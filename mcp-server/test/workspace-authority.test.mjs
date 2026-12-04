@@ -37,6 +37,20 @@ test("missing or malformed host authority never falls back to the server working
   }
 });
 
+test("an unexpanded Cursor variable falls back to the folder Cursor itself reports, never to the working directory", async (t) => {
+  const root = await workspace(t);
+  const other = await workspace(t);
+  const real = await fs.realpath(root);
+  assert.equal((await loadWorkspaceAuthority({ SECURITY_GATE_WORKSPACE: "${workspaceFolder}", WORKSPACE_FOLDER_PATHS: root })).root, real);
+  assert.equal((await loadWorkspaceAuthority({ WORKSPACE_FOLDER_PATHS: root })).root, real);
+  // An expanded value always wins over Cursor's own variable.
+  assert.equal((await loadWorkspaceAuthority({ SECURITY_GATE_WORKSPACE: root, WORKSPACE_FOLDER_PATHS: other })).root, real);
+  for (const environment of [{ SECURITY_GATE_WORKSPACE: "${workspaceFolder}" }, { SECURITY_GATE_WORKSPACE: "${workspaceFolder}", WORKSPACE_FOLDER_PATHS: "relative" },
+    { WORKSPACE_FOLDER_PATHS: `${root},${other}` }, { WORKSPACE_FOLDER_PATHS: `${root}${path.delimiter}${other}` }]) {
+    assert.equal((await loadWorkspaceAuthority(environment)).root, null, JSON.stringify(environment));
+  }
+});
+
 test("MCP tools reject a caller-selected outside workspace while accepting the host root alias", async (t) => {
   const root = await workspace(t);
   const outside = await workspace(t);
