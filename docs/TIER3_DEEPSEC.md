@@ -5,8 +5,28 @@ reads source files and investigates them for vulnerabilities. It is off until a
 project opts in, and every review needs your approval in your own terminal.
 
 > **Status: experimental.** The gating below is covered by automated tests that
-> use a stand-in for `pnpm`. Security Gate has not validated a real DeepSec
-> review. Treat the first one as a trial, on a few files.
+> use a stand-in for `pnpm`. Two real runs on 2026-12-04 (DeepSec 2.3.16, a
+> custom NVIDIA endpoint through DeepSec's `pi` harness, macOS) passed every
+> Security Gate check and started DeepSec, but neither completed its review: the
+> first named the model wrongly, the second failed after ripgrep was missing
+> and the model hit its output limit. No real finding has been produced yet.
+
+## Setup notes from the real runs
+
+- Run init with `--package-manager pnpm`. Without it DeepSec uses npm in a
+  project that declares npm, and Security Gate refuses the missing pnpm lockfile.
+- pnpm 10 and later refuse to run in a project whose `package.json` names
+  another package manager. Security Gate passes `pnpm_config_pm_on_fail=ignore`
+  to its own pnpm calls; set it yourself when running DeepSec's init by hand.
+- DeepSec's setup links a Vercel project even for a custom endpoint. Choose
+  "Create a dedicated Deepsec project": the link reads the linked project's
+  environment, so never link a real application project.
+- A custom endpoint needs `--agent pi`, and the model is written
+  `provider/model`. A model ID that already contains a slash keeps it, for
+  example `nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b`.
+- Security Gate passes only the keys listed under Known limits. Put any other
+  provider key in `.deepsec/.env.local`, which DeepSec reads itself.
+- DeepSec's agent searches with ripgrep (`rg`). Install it first.
 
 ## What must be true before a review starts
 
@@ -50,7 +70,7 @@ invalidates the receipt. The agent cannot create a receipt:
 2. Ask the agent to run the review with that receipt. It calls `deepsec_review`
    with `action: "scan"` and the same `files`, `provider`, `network` and
    `receipt_id`.
-3. The tool starts DeepSec on only those files and returns a `run_id`. It never
+3. The tool starts DeepSec on those files and returns a `run_id`. It never
    returns a pass or fail verdict.
 4. Check progress with `action: "status"` and the `run_id`. The review is
    stopped after `max_minutes` (default 60, at most 120); cancel sooner with
@@ -62,8 +82,12 @@ invalidates the receipt. The agent cannot create a receipt:
 
 ## What you are agreeing to
 
-- **Source leaves your machine.** The listed files go to the AI provider you
-  configured in DeepSec. The provider and hosts in the receipt are your
+- **Source leaves your machine, and not only the listed files.** The listed
+  files go to the AI provider you configured in DeepSec. DeepSec is an agent:
+  while reviewing them it opens other files in the project for context, and
+  those go to the provider too. In the first real run it opened about 20 other
+  project files beside the two approved. The file list limits what is reviewed,
+  not what is read. Do not use Tier 3 on a project you would not send whole. The provider and hosts in the receipt are your
   declaration; Security Gate cannot enforce where DeepSec connects.
 - **Cost.** The provider bills you. DeepSec's review step has no spending cap of
   its own, so the file list and the time limit are the only bounds.

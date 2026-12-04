@@ -96,7 +96,7 @@ export async function issueAuthorizationReceipt({ ttlMs = 300000, isInteractive 
   if (await confirm({ ...bound, policy_hash: policy.hash, ttl_ms: ttlMs, cost: OPERATION_KINDS[input.operation].includes("external_ai") ? "External model charges are unknown and may be incurred." : "No external AI requested.",
     disclosure: input.operation === "shannon_pentest" ? "Shannon runs real exploits against the target and sends repository source to the AI provider configured in Shannon. Security Gate cannot restrict which provider that is."
       : input.operation === "lab_start" ? "Docker pulls one pinned image, builds one image from a pinned base and hashed packages, and starts two idle containers with this workspace mounted read-only on a network with no outside access."
-        : "Listed files are sent to the named provider.", host_approval_required: true }) !== true) throw new Error("Authorization was not confirmed.");
+        : "DeepSec reviews the listed files, but it is an agent that can also open other files in this project for context, and their contents go to the named provider too. In a real run it opened about 20 other project files.", host_approval_required: true }) !== true) throw new Error("Authorization was not confirmed.");
   // Reject edits occurring while the user reviews the disclosure.
   if ((await readProjectPolicy(root)).hash !== policy.hash || stableJson(await binding({ ...input, workspaceRoot: root })) !== stableJson(bound)) throw new Error("Policy or source files changed during confirmation.");
   const issued = now();

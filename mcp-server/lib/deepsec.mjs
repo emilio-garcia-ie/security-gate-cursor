@@ -1,5 +1,6 @@
+import os from "node:os";
 import path from "node:path";
-import { canonicalRoot, consumeAuthorizationReceipt, discoverVersion, confinedPresence, listConfinedFiles, readProjectPolicy, runCommand } from "@security-gate/core";
+import { canonicalRoot, consumeAuthorizationReceipt, confinedPresence, listConfinedFiles, readProjectPolicy, runCommand } from "@security-gate/core";
 import { readConfinedFile } from "../../packages/core/src/storage.mjs";
 
 /**
@@ -17,19 +18,25 @@ const CREDENTIAL_KEYS = ["AI_GATEWAY_API_KEY", "VERCEL_OIDC_TOKEN", "ANTHROPIC_A
 // Names the user may have configured DeepSec to read. Values are forwarded only to an authorized DeepSec job.
 const FORWARDED_ENV = ["HOME", "TMPDIR", ...CREDENTIAL_KEYS, "ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL", "OPENAI_API_KEY"];
 const MAX_FILES = 50;
-const LIMITATION = "The DeepSec version and registry hash are checked against the scaffold's lockfile; installed files are not re-hashed and DeepSec's own dependencies are not pinned by Security Gate. DeepSec is a coding agent with shell access and sends the listed files to the named AI provider. Cost is bounded only by the file list and the time limit. A real run has not been validated by Security Gate's own tests.";
+const LIMITATION = "The DeepSec version and registry hash are checked against the scaffold's lockfile; installed files are not re-hashed and DeepSec's own dependencies are not pinned by Security Gate. DeepSec is a coding agent with shell access. It reviews the listed files but can open other project files for context and send them to the AI provider too; the file list limits what is reviewed, not what is read. Cost is bounded only by the file list and the time limit. Security Gate's own tests use a stand-in; one real run (2026-12-04) started correctly but did not complete its review.";
 
 async function status(workspaceRoot) {
   const root = await canonicalRoot(workspaceRoot);
   const envBytes = await readConfinedFile(root, ".deepsec/.env.local", { optional: true, maxBytes: 100000 });
   const envText = envBytes?.toString("utf8") ?? "";
   const sources = Object.fromEntries(CREDENTIAL_KEYS.filter((key) => process.env[key] || new RegExp(`^${key}=`, "m").test(envText)).map((key) => [key, process.env[key] ? "process_env" : ".deepsec/.env.local"]));
-  const pnpm = await discoverVersion("pnpm", ["--version"], root);
+  const scaffoldExists = await confinedPresence(root, ".deepsec", "directory");
+  let pnpm = null;
+  try {
+    const result = await runCommand({ command: "pnpm", args: ["--version"], cwd: scaffoldExists ? path.join(root, ".deepsec") : os.tmpdir(),
+      env: { ...(process.env.HOME ? { HOME: process.env.HOME } : {}), ...PNPM_ENV }, timeoutMs: 5000, maxOutputBytes: 4096 });
+    pnpm = result.ok ? result.stdout.trim() || null : null;
+  } catch (error) { if (error.code !== "ENOENT" && error.code !== "EACCES") throw error; }
   return {
     workspaceRoot: root,
     node: { version: process.version, satisfies22: Number(process.versions.node.split(".")[0]) >= 22 },
     pnpm: { available: Boolean(pnpm), version: pnpm },
-    scaffold: { exists: await confinedPresence(root, ".deepsec", "directory"), package_json: await confinedPresence(root, ".deepsec/package.json", "file"), env_file: envBytes !== null },
+    scaffold: { exists: scaffoldExists, package_json: await confinedPresence(root, ".deepsec/package.json", "file"), env_file: envBytes !== null },
     credentials: { available: Object.keys(sources).length > 0, sources, checked_keys: CREDENTIAL_KEYS },
     readiness: "unverified",
     limitation: "Discovery only. A review also needs project policy, a pinned scaffold and a one-time authorization receipt."
@@ -49,8 +56,13 @@ function installPlan() {
 const blocked = (action, blocked_reason) => ({ ok: false, state: "blocked", action, blocked_reason });
 const failed = (action, blocked_reason) => ({ ok: false, state: "failed", action, blocked_reason });
 
+// pnpm 10+ refuses to run, or tries to switch versions, when a package.json names another package
+// manager or pnpm version. This repository says npm and DeepSec's scaffold pins an older pnpm, so
+// every pnpm call here asks it to ignore that check instead of failing or downloading pnpm.
+const PNPM_ENV = { pnpm_config_pm_on_fail: "ignore" };
+
 function vendorEnv() {
-  const env = {};
+  const env = { ...PNPM_ENV };
   for (const key of FORWARDED_ENV) if (typeof process.env[key] === "string" && process.env[key]) env[key] = process.env[key];
   return env;
 }
@@ -84,7 +96,7 @@ export function deepsecArgs({ root, files }) {
 async function scan({ workspaceRoot, files, provider, network, receiptId, maxMinutes = 60, dryRun, jobManager, commands }) {
   const action = "scan";
   // Rejected before any workspace read, capability probe or receipt lookup.
-  if (!validFiles(files)) return blocked(action, `Pass files: 1 to ${MAX_FILES} workspace-relative paths without commas or "..". DeepSec reviews exactly these.`);
+  if (!validFiles(files)) return blocked(action, `Pass files: 1 to ${MAX_FILES} workspace-relative paths without commas or "..". DeepSec reviews these, and may read other project files for context.`);
   if (typeof provider !== "string" || !/^[A-Za-z0-9._-]{1,100}$/.test(provider) || !Array.isArray(network) || !network.length || network.some((host) => typeof host !== "string" || !/^[A-Za-z0-9.-]{1,253}$/.test(host))) return blocked(action, "Pass provider (for example anthropic) and network (the provider host names) exactly as they appear in the receipt.");
   if (!Number.isSafeInteger(maxMinutes) || maxMinutes < 1 || maxMinutes > 120) return blocked(action, "max_minutes must be between 1 and 120.");
   const root = await canonicalRoot(workspaceRoot);
@@ -115,8 +127,11 @@ async function jobView(root, jobManager, runId) {
   const record = await jobManager.read(root, runId);
   if (record.operation !== "deepsec_scan") throw new Error("Not a DeepSec job.");
   const tail = (text) => text.split(root).join(".").slice(-2000);
-  // DeepSec exits 1 when it produced findings; that is a result, not a crash, and never a verdict.
+  // DeepSec exits 1 both when it produced findings and when a review batch failed (for example, the
+  // model could not be reached). Its output tells the two apart; a failed batch is never read as a result.
+  const batchFailed = /errored batches:\s*[1-9]|agent failure/i.test(record.logs.stdout.replace(/\u001b\[[0-9;]*m/g, ""));
   const note = record.state === "running" ? "Still running." : record.exit_code === 0 ? "DeepSec ended and reported no new findings for these files. This is not a security guarantee."
+    : record.exit_code === 1 && batchFailed ? "DeepSec did not complete the review: at least one batch failed (see stdout_tail). This is not a clean review, and any findings are partial."
     : record.exit_code === 1 ? "DeepSec ended and reported at least one new finding. Export and read the findings." : "DeepSec did not finish normally. No conclusion is available.";
   return { run_id: record.run_id, state: record.state, reason: record.reason, exit_code: record.exit_code, note, stdout_tail: tail(record.logs.stdout), stderr_tail: tail(record.logs.stderr) };
 }

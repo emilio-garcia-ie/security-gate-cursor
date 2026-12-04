@@ -16,7 +16,7 @@ const lock = (version = DEEPSEC_PIN.version, integrity = DEEPSEC_PIN.integrity) 
 const policy = (grants) => JSON.stringify({ schema_version: 1, advanced_actions: { dynamic: false, external_ai: false, lab: false, ...grants } });
 
 /** Stand-ins for pnpm and docker: they record their arguments and never reach a model, registry or daemon. */
-async function fixture(t, { grants = { external_ai: true, lab: true }, lockText = lock(), exit = 0 } = {}) {
+async function fixture(t, { grants = { external_ai: true, lab: true }, lockText = lock(), exit = 0, output = "done" } = {}) {
   const root = await fs.realpath(await createPrivateTempDir()), bin = await createPrivateTempDir();
   const manager = createJobManager();
   t.after(async () => { await manager.close(); await removePrivateTempDir(root); await removePrivateTempDir(bin); });
@@ -24,7 +24,7 @@ async function fixture(t, { grants = { external_ai: true, lab: true }, lockText 
   await fs.mkdir(path.join(root, "src")); await fs.writeFile(path.join(root, "src/a.js"), "a"); await fs.writeFile(path.join(root, "src/b.js"), "b");
   if (lockText !== null) { await fs.mkdir(path.join(root, ".deepsec")); await fs.writeFile(path.join(root, ".deepsec/pnpm-lock.yaml"), lockText); }
   const log = path.join(bin, "calls.log");
-  for (const name of ["pnpm", "docker"]) await fs.writeFile(path.join(bin, name), `#!/bin/sh\necho "${name} $* LAB=$LAB_WORKSPACE" >> "${log}"\necho done\nexit ${exit}\n`, { mode: 0o700 });
+  for (const name of ["pnpm", "docker"]) await fs.writeFile(path.join(bin, name), `#!/bin/sh\necho "${name} $* LAB=$LAB_WORKSPACE" >> "${log}"\necho "${output}"\nexit ${exit}\n`, { mode: 0o700 });
   const calls = async () => { try { return (await fs.readFile(log, "utf8")).trim().split("\n"); } catch { return []; } };
   const commands = { pnpm: path.join(bin, "pnpm"), docker: path.join(bin, "docker") };
   const issue = (input) => issueAuthorizationReceipt({ workspaceRoot: root, isInteractive: () => true, confirm: async () => true, ...input }).then((result) => result.receipt.receipt_id);
@@ -85,6 +85,14 @@ test("an authorized DeepSec review runs exactly the receipt's files as one long 
   assert.match(status.job.note, /at least one new finding/); assert.equal(status.verdict, "unknown");
   assert.equal((await lab.deepsec({ action: "scan", ...lab.review, receiptId })).state, "blocked");
   assert.equal((await lab.calls()).length, 1);
+});
+
+test("a DeepSec exit 1 caused by a failed review batch is reported as an incomplete review, not as findings", async (t) => {
+  const lab = await fixture(t, { exit: 1, output: "Processing complete: 0 analyses, 0 findings, 1 batch(es) failed\\n  Errored batches: 1" });
+  const started = await lab.deepsec({ action: "scan", ...lab.review, receiptId: await lab.deepsecReceipt() });
+  await lab.manager.wait(started.job.run_id);
+  const status = normalizeLegacyResult("deepsec_review", await lab.deepsec({ action: "status", runId: started.job.run_id }));
+  assert.match(status.job.note, /did not complete the review/); assert.doesNotMatch(status.job.note, /new finding/); assert.equal(status.verdict, "unknown");
 });
 
 test("DeepSec export renders locally without a receipt but still needs policy and the pinned scaffold", async (t) => {

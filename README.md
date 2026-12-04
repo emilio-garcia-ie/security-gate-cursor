@@ -53,7 +53,7 @@ Three actions can cost money, send code to an AI provider, or attack a running a
 |---|---|---|
 | Scanner lab | Two idle Docker containers (Semgrep, Crucible) with the project mounted read-only and no outside network | [LAB.md](docs/LAB.md) |
 | Tier 2: pentest | [Shannon](https://github.com/KeygraphHQ/shannon) runs real exploits against a copy of your app on loopback. Refused when production signals are present. | [TIER2_SHANNON.md](docs/TIER2_SHANNON.md) |
-| Tier 3: AI review | [DeepSec](https://github.com/vercel-labs/deepsec) reviews exactly the files you approved | [TIER3_DEEPSEC.md](docs/TIER3_DEEPSEC.md) |
+| Tier 3: AI review | [DeepSec](https://github.com/vercel-labs/deepsec) reviews the files you approved. Its agent can also read other project files and send them to your AI provider. | [TIER3_DEEPSEC.md](docs/TIER3_DEEPSEC.md) |
 
 ## Try it from a checkout
 

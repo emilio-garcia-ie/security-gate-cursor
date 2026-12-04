@@ -87,7 +87,7 @@ registerIntelligenceTools(server, { resolveWorkspaceRoot });
 
 legacyTool(
   "deepsec_review",
-  "Tier 3 deep AI review through the pinned DeepSec release. scan runs only when .security-gate.json allows external_ai, the project's .deepsec scaffold resolves the pinned release, and a one-time receipt issued by the user in their own terminal matches these exact files, their current contents, the provider and the hosts. It starts a review of only those files and returns; it never reports a security verdict. DeepSec sends the files to the user's AI provider and costs money. Never ask for, create or guess a receipt.",
+  "Tier 3 deep AI review through the pinned DeepSec release. scan runs only when .security-gate.json allows external_ai, the project's .deepsec scaffold resolves the pinned release, and a one-time receipt issued by the user in their own terminal matches these exact files, their current contents, the provider and the hosts. It starts a review of those files and returns; it never reports a security verdict. DeepSec sends the files, and other project files its agent opens for context, to the user's AI provider and can cost money. Never ask for, create or guess a receipt.",
   {
     action: z
       .enum(["status", "install_plan", "init", "scan", "export", "report"])
