@@ -12,6 +12,39 @@ const exactVersion = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]
 const safePath = (value) => typeof value === "string" && !path.posix.isAbsolute(value) && !/[\\\x00-\x1f\x7f:]/.test(value) && (value === "" || value.split("/").every((part) => part && part !== "." && part !== ".."));
 const stable = (value) => Array.isArray(value) ? value.map(stable) : object(value) ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, stable(value[key])])) : value;
 const jsonBytes = (value) => Buffer.from(JSON.stringify(value, null, 2) + "\n");
+const PATH_PROPERTY = "cdx:npm:package:path";
+const lockedName = (lock, location, entry) => entry.name ?? (location ? location.slice(location.lastIndexOf("node_modules/") + 13) : lock.name);
+const pathProperties = (component) => Array.isArray(component?.properties) ? component.properties.filter((item) => item?.name === PATH_PROPERTY) : [];
+
+/**
+ * npm 10 tags every component with its lockfile location and repeats components that are installed at several
+ * locations; npm 11 omits the location and lists each package identity once. When no component carries a location,
+ * attach one copy per exact locked identity so both shapes go through the same per-location identity, provenance and
+ * duplicate checks. Mixed output is left untouched and rejected by those checks.
+ */
+function expandLocations(lock, expected, bom) {
+  const components = [bom.metadata.component, ...bom.components];
+  if (components.some((component) => !object(component) || pathProperties(component).length)) return;
+  const byIdentity = new Map();
+  for (const [location, entry] of expected) {
+    const name = lockedName(lock, location, entry), identity = `${name}@${entry.version}`;
+    const group = byIdentity.get(identity) ?? [];
+    if (group.length && (group[0][1].resolved !== entry.resolved || group[0][1].integrity !== entry.integrity)) throw new Error("Locked packages sharing one identity differ in provenance; SBOM mapping is ambiguous.");
+    group.push([location, entry]); byIdentity.set(identity, group);
+  }
+  const located = (component, location) => ({ ...structuredClone(component), properties: [...(component.properties ?? []), { name: PATH_PROPERTY, value: location }] });
+  const locationsOf = (component) => {
+    const group = typeof component["bom-ref"] === "string" ? byIdentity.get(component["bom-ref"]) : undefined;
+    if (!group) throw new Error("Duplicate or unrecognized SBOM component.");
+    return group.map(([location]) => location);
+  };
+  const root = locationsOf(bom.metadata.component);
+  if (!root.includes("")) throw new Error("Incomplete SBOM component coverage.");
+  bom.metadata.component = located(bom.metadata.component, "");
+  const expanded = root.filter((location) => location !== "").map((location) => located(bom.metadata.component, location));
+  for (const component of bom.components) expanded.push(...locationsOf(component).map((location) => located(component, location)));
+  bom.components = expanded;
+}
 
 /** Repository policy checks, not a general CycloneDX schema validator or an installed-tree audit. */
 export function normalizeSbom(lock, input) {
@@ -25,13 +58,14 @@ export function normalizeSbom(lock, input) {
   }
   const expected = new Map(entries.filter(([, entry]) => !entry.link));
   const bom = structuredClone(input), seen = new Set(), refs = new Set(), byRef = new Map();
+  expandLocations(lock, expected, bom);
   const components = [bom.metadata.component, ...bom.components];
   for (const component of components) {
-    const locations = component.properties?.filter((item) => item.name === "cdx:npm:package:path");
+    const locations = Array.isArray(component.properties) ? component.properties.filter((item) => item?.name === PATH_PROPERTY) : undefined;
     if (!Array.isArray(locations) || locations.length !== 1 || !safePath(locations[0].value)) throw new Error("SBOM requires one bounded lockfile location per component.");
     const location = locations[0].value, entry = expected.get(location);
     if (!entry || seen.has(location)) throw new Error("Duplicate or unrecognized SBOM component.");
-    const name = entry.name ?? (location ? location.slice(location.lastIndexOf("node_modules/") + 13) : lock.name);
+    const name = lockedName(lock, location, entry);
     const version = entry.version;
     if (typeof name !== "string" || !/^(?:@[a-z0-9._~-]+\/)?[a-z0-9._~-]+$/i.test(name) || !exactVersion.test(version ?? "") || component.version !== version || component["bom-ref"] !== `${name}@${version}` ||
       component.purl !== `pkg:npm/${name.startsWith("@") ? "%40" + name.slice(1) : name}@${version}`) throw new Error("SBOM identity differs from exact locked identity.");
@@ -45,7 +79,7 @@ export function normalizeSbom(lock, input) {
     }
     // npm uses folder names for workspaces/root; the locked identity is authoritative.
     component.name = name;
-    const withoutLocations = (value) => ({ ...value, properties: value.properties.filter((item) => item.name !== "cdx:npm:package:path") });
+    const withoutLocations = (value) => ({ ...value, properties: value.properties.filter((item) => item.name !== PATH_PROPERTY) });
     const previous = byRef.get(component["bom-ref"]);
     if (previous) {
       if (!isDeepStrictEqual(withoutLocations(previous), withoutLocations(component))) throw new Error("Conflicting SBOM metadata for a duplicate identity.");
@@ -53,7 +87,7 @@ export function normalizeSbom(lock, input) {
     } else byRef.set(component["bom-ref"], component);
     seen.add(location); refs.add(component["bom-ref"]);
   }
-  if (seen.size !== expected.size || bom.metadata.component.properties.find((item) => item.name === "cdx:npm:package:path").value !== "") throw new Error("Incomplete SBOM component coverage.");
+  if (seen.size !== expected.size || bom.metadata.component.properties.find((item) => item.name === PATH_PROPERTY).value !== "") throw new Error("Incomplete SBOM component coverage.");
   bom.components = [...byRef.values()].filter((component) => component !== bom.metadata.component);
   const dependencyRefs = new Map();
   for (const edge of bom.dependencies) {

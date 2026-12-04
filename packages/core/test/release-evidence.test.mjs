@@ -65,6 +65,64 @@ test("identical duplicate package identities retain every location without dupli
   assert.throws(() => normalizeSbom(lock, bom), /ambiguous|Conflicting/i);
 });
 
+// npm 11 omits cdx:npm:package:path and lists each package identity once, even when it is locked at several locations.
+const npm11Shape = (bom) => {
+  const strip = (component) => ({ ...component, properties: component.properties.filter((p) => p.name !== 'cdx:npm:package:path') });
+  const seen = new Set(), components = [];
+  for (const component of bom.components) if (!seen.has(component['bom-ref'])) { seen.add(component['bom-ref']); components.push(strip(component)); }
+  const dependencies = [...new Map(bom.dependencies.map((edge) => [edge.ref, edge])).values()];
+  return { ...bom, metadata: { ...bom.metadata, component: strip(bom.metadata.component) }, components, dependencies };
+};
+const withDuplicateLocation = () => {
+  const { lock, bom } = fixture(); const location = 'node_modules/other/node_modules/alpha';
+  lock.packages[location] = structuredClone(lock.packages['node_modules/alpha']);
+  const duplicate = structuredClone(bom.components[0]); duplicate.properties[0].value = location;
+  bom.components.push(duplicate); bom.dependencies.push(structuredClone(bom.dependencies[1]));
+  return { lock, bom, location };
+};
+
+test("npm 11 SBOM output without lockfile locations normalizes exactly like npm 10 output", async () => {
+  const { normalizeSbom } = await import('../../../scripts/lib/release-evidence.mjs');
+  for (const make of [fixture, withDuplicateLocation]) {
+    const { lock, bom } = make(); const npm11 = npm11Shape(bom);
+    assert.ok(npm11.components.every((c) => !c.properties.some((p) => p.name === 'cdx:npm:package:path')));
+    assert.deepEqual(normalizeSbom(lock, npm11), normalizeSbom(lock, bom));
+  }
+  const { lock, bom, location } = withDuplicateLocation(); const npm11 = npm11Shape(bom);
+  assert.equal(npm11.components.length, 1);
+  const before = structuredClone(npm11); const result = normalizeSbom(lock, npm11);
+  assert.deepEqual(npm11, before);
+  assert.deepEqual(result.components[0].properties.filter((p) => p.name === 'cdx:npm:package:path').map((p) => p.value).sort(), ['node_modules/alpha', location]);
+  delete npm11.components[0].properties; delete npm11.metadata.component.properties;
+  assert.equal(normalizeSbom(lock, npm11).components.length, 1);
+});
+
+test("npm 11 SBOM output keeps identity, provenance, coverage and graph checks strict", async () => {
+  const { normalizeSbom } = await import('../../../scripts/lib/release-evidence.mjs');
+  const cases = [
+    [fixture, (_, b) => b.components.pop()],
+    [fixture, (_, b) => b.components.push(structuredClone(b.components[0]))],
+    [fixture, (_, b) => { const extra = structuredClone(b.components[0]); extra['bom-ref'] = 'beta@1.0.0'; extra.name = 'beta'; extra.version = '1.0.0'; extra.purl = 'pkg:npm/beta@1.0.0'; b.components.push(extra); b.dependencies.push({ ref: 'beta@1.0.0', dependsOn: [] }); }],
+    [fixture, (_, b) => b.components[0].version = '9.0.0'],
+    [fixture, (_, b) => b.components[0].purl = 'pkg:npm/beta@1.2.3'],
+    [fixture, (_, b) => b.components[0]['bom-ref'] = 'alpha@9.9.9'],
+    [fixture, (_, b) => b.metadata.component['bom-ref'] = 'renamed@0.4.0'],
+    [fixture, (_, b) => delete b.components[0].hashes],
+    [fixture, (_, b) => b.components[0].hashes[0].content = '00'],
+    [fixture, (_, b) => b.dependencies[0].dependsOn.push('missing@1.0.0')],
+    [fixture, (_, b) => b.dependencies.pop()],
+    [fixture, (l) => l.packages['node_modules/alpha'].resolved = 'https://token@registry.npmjs.org/alpha'],
+    [fixture, (_, b) => b.components[0].properties.push({ name: 'cdx:npm:package:path', value: 'node_modules/alpha' })],
+    [withDuplicateLocation, (l, _, location) => l.packages[location].integrity = 'sha512-' + Buffer.alloc(64, 2).toString('base64')],
+    [withDuplicateLocation, (l, _, location) => l.packages[location].resolved = 'https://registry.npmjs.org/alpha/-/alpha-other.tgz'],
+    [withDuplicateLocation, (l, _, location) => l.packages[location].version = '1.2.4']
+  ];
+  for (const [make, mutate] of cases) {
+    const { lock, bom, location } = make(); const npm11 = npm11Shape(bom); mutate(lock, npm11, location);
+    assert.throws(() => normalizeSbom(lock, npm11), (error) => error.constructor === Error);
+  }
+});
+
 test("release evidence refuses failed or malformed SBOM subprocesses and lock mutation", async () => {
   const { collectSbom } = await import('../../../scripts/lib/release-evidence.mjs');
   const { createPrivateTempDir, removePrivateTempDir } = await import('../src/paths.mjs');
@@ -79,6 +137,8 @@ test("release evidence refuses failed or malformed SBOM subprocesses and lock mu
     let seen;
     const result = await collectSbom(root, { runner: async (options) => { seen = options; return { ok: true, stdoutBuffer: Buffer.from(JSON.stringify(bom)) }; } });
     assert.equal(result.sbom.components[0].version, '1.2.3');
+    const npm11 = await collectSbom(root, { runner: async () => ({ ok: true, stdoutBuffer: Buffer.from(JSON.stringify(npm11Shape(bom))) }) });
+    assert.equal(npm11.sbom_sha256, result.sbom_sha256);
     for (const flag of ['--offline', '--ignore-scripts', '--package-lock-only', '--include=dev', '--include=optional', '--include=peer']) assert.ok(seen.args.includes(flag));
     await assert.rejects(collectSbom(root, { runner: async () => { await fs.appendFile(file, ' '); return { ok: true, stdoutBuffer: Buffer.from(JSON.stringify(bom)) }; } }), /changed/);
   } finally { await removePrivateTempDir(root); }
