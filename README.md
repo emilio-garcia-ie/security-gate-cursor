@@ -6,7 +6,7 @@ A Cursor plugin that checks the code you just changed, explains what it found, a
 check → understand → fix → recheck
 ```
 
-> **Status: v0.4 development candidate.** The checks below are built and covered by automated tests. The plugin has not yet been validated inside a live Cursor session, and two of the three advanced actions (AI review, pentest) have not completed a real run. The last tagged release is v0.3.2 on `main`. Details are in [What is and is not proven](#what-is-and-is-not-proven).
+> **Status: v0.4 development candidate.** The checks below are built and covered by automated tests. The packaged plugin has been loaded and used in one live Cursor session (Cursor 3.32, macOS), and two of the three advanced actions (AI review, pentest) have not completed a real run. The last tagged release is v0.3.2 on `main`. Details are in [What is and is not proven](#what-is-and-is-not-proven).
 
 ## The loop
 
@@ -96,7 +96,8 @@ The MCP server exposes 13 tools. Three carry the workflow: `security_gate_check`
 
 - The code check is offline. Selected files are copied to a private temporary folder, scanned, and the copy is removed. The rules are bundled; none are downloaded.
 - Results are stored in `.security-gate/runs/` inside your project. There is no account, dashboard or telemetry.
-- Network use is always asked for first and named. The dependency checks send package names and versions to `registry.npmjs.org`, `api.osv.dev` and `api.deps.dev`. Without consent they return `blocked` and send nothing.
+- Network use is named, and the plugin's commands tell the AI to ask you first. The dependency checks send package names and versions to `registry.npmjs.org`, `api.osv.dev` and `api.deps.dev`. Without consent they return `blocked` and send nothing.
+- That consent is given through the AI, and Security Gate cannot verify it. In testing, Cursor's AI once reused an earlier yes for a later command instead of asking again. From the terminal, network use needs `--allow-network`, which only you can type.
 - Reports redact recognised credential formats and home paths. Other secrets can remain, so read a report before sharing it.
 - The server can only read the workspace Cursor opened it for. It cannot be pointed at another repository.
 
@@ -109,9 +110,11 @@ Proven by automated tests on every change (`npm run check`):
 
 Run for real on this repository during development: the code check, the dependency audit, the malicious-package lookups and the agent-setup check. The scanner lab was started, checked and stopped for real once, on macOS arm64 ([details](docs/LAB.md)).
 
+Tried by hand in Cursor 3.32 on macOS: the packaged plugin installed with `setup`, loaded, and its `check-changes`, `check-dependencies`, `check-agent-setup` and `doctor` commands each returned a completed result through the plugin's own server. Cursor's AI asked before using the network for `check-dependencies`, but not when `check-agent-setup` reused that agreement.
+
 Not yet proven:
 
-- The plugin loaded and used inside a live Cursor session.
+- Other Cursor versions, Linux and multi-folder workspaces (with several folders open, the server refuses rather than guess which one to check).
 - A real DeepSec review or a real Shannon pentest. Their gating is tested against stand-ins only.
 - How often the rules misfire on real projects. The samples are small.
 - Windows. Development and CI use macOS and Linux.
