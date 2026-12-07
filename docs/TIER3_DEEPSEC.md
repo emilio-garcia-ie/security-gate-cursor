@@ -17,7 +17,11 @@ project opts in, and every review needs your approval in your own terminal.
   project that declares npm, and Security Gate refuses the missing pnpm lockfile.
 - pnpm 10 and later refuse to run in a project whose `package.json` names
   another package manager. Security Gate passes `pnpm_config_pm_on_fail=ignore`
-  to its own pnpm calls; set it yourself when running DeepSec's init by hand.
+  to its own pnpm calls, which run inside `.deepsec`. Setting it for DeepSec's
+  init also let init run `pnpm install` in the project root, which replaced an
+  npm-installed `node_modules` and left `pnpm-lock.yaml` and
+  `pnpm-workspace.yaml` behind. If that happens, remove those two files and
+  reinstall with your own package manager (`npm ci` here).
 - DeepSec's setup links a Vercel project even for a custom endpoint. Choose
   "Create a dedicated Deepsec project": the link reads the linked project's
   environment, so never link a real application project.

@@ -13,7 +13,7 @@ payloads.
 | Component | Candidate | Status | Blocking review |
 |---|---|---|---|
 | DeepSec | npm `deepsec@2.3.9` | Pending | Commands, nested lock, model/provider contract, shell/network behavior |
-| Shannon | npm `@keygraph/shannon@3.1.0` | Blocked | AGPL-3.0-only redistribution and deployment review; container/image contract |
+| Shannon | npm `@keygraph/shannon@3.6.1` | Accepted as a separate program (owner decision, 2026-12-04) | Not bundled, copied or modified; the user installs the pinned release and Security Gate launches it. Container/image contract and a real run remain |
 | Crucible | PyPI `crucible-security==0.18.3` | Pending | Locked 25-wheel Linux/ARM64 build input exists; suites, attacker/judge network routes, and real runtime validation remain |
 | LlamaFirewall | PyPI `llamafirewall==1.0.3` | Blocked | Upstream repository carries the Llama 3.2 Community License; model weights, download and scanner behavior must be reviewed |
 | Semgrep | `1.176.1` | Pending | macOS ARM64 wheel set launches offline; payload lock, redistribution notices, streaming artifact manifest, and release assembly remain |

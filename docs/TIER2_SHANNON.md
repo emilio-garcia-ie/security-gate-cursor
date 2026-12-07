@@ -79,4 +79,4 @@ If any check fails, nothing runs. The agent cannot create a receipt:
   `action: "stop"`.
 - The receipt is spent as soon as it is accepted. If a later step fails, issue a
   new one.
-- Shannon is licensed AGPL-3.0. Security Gate runs it as a separate program and does not bundle or modify it. The September refactor marked this licence for owner review; that review is still open.
+- Shannon is licensed AGPL-3.0. Security Gate does not bundle, copy or modify it: you install the pinned release yourself and Security Gate starts it as a separate program. On 2026-12-04 the owner accepted this arrangement for the public repository, which stays MIT. If you change Shannon itself or offer it to others as a service, AGPL obligations apply to you; some organisations do not allow AGPL tools at all. This is the project's reading, not legal advice.
